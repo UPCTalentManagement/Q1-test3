@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Day Leaderboard</title>
+<script>
+/* =====================================================================
+   CONFIG — same Apps Script Web App URL as the game pages (ends with /exec).
+   Empty = DEMO (reads the demo data of the game pages in this browser).
+   ===================================================================== */
+const CONFIG = { API_URL: '', LOGO: 'img/logo.webp', REFRESH_MS: 3000 };
+</script>
+<script src="config.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&family=IBM+Plex+Sans+Arabic:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE game-show finale · IDEA a stadium scoreboard for a pharmacy team day · PICTURE podium of the top 3 teams
+   COLOUR deep navy ground, team colours as light, gold/silver/bronze · TYPE Poppins 900 numerals · LAYOUT podium + ranking left, MVPs/badges right */
+:root{--bg:#152654;--bg2:#223974;--ink:#f3f6ff;--muted:#9fb0d6;--line:rgba(255,255,255,.1);--gold:#ffc94a;--silver:#d6dce8;--bronze:#e7a26b;--orange:#F8991D}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{font-family:Poppins,"IBM Plex Sans Arabic",system-ui,sans-serif;color:var(--ink);background:radial-gradient(1200px 700px at 50% -20%,rgba(24,140,205,.45) 0%,transparent 60%),radial-gradient(800px 500px at -10% 100%,rgba(0,169,155,.22),transparent 60%),radial-gradient(900px 600px at 110% 110%,rgba(248,153,29,.18),transparent 60%),var(--bg);overflow-x:clip}
+.wrap{max-width:1500px;margin:0 auto;padding:clamp(14px,2vw,28px)}
+.top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.top img{height:46px;background:#fff;border-radius:14px;padding:6px 12px}
+.title{font-size:clamp(26px,3.4vw,46px);font-weight:900;line-height:1.05;margin:0}
+.title small{display:block;font-size:13px;font-weight:600;color:var(--orange);letter-spacing:.08em}
+.sp{flex:1}
+.chip{border:1px solid var(--line);background:rgba(255,255,255,.06);border-radius:999px;padding:6px 14px;font-weight:700;font-size:14px}
+.code{font-size:clamp(20px,2.2vw,30px);font-weight:900;letter-spacing:.06em;color:var(--gold)}
+button.fs{font:inherit;font-weight:600;color:var(--ink);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:12px;padding:9px 14px;cursor:pointer;min-height:44px}
+button.fs:focus-visible,input:focus-visible,.go:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+/* journey */
+.journey{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin:6px 0 18px}
+.st{position:relative;border-radius:14px;padding:9px 10px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:12px;color:var(--muted)}
+.st b{display:block;font-size:11px;letter-spacing:.08em;color:var(--muted)}
+.st span{display:block;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.st.done{background:rgba(0,169,155,.18);border-color:rgba(0,169,155,.5)}
+.st.done b{color:#6fe3d5}
+.st.now{background:rgba(248,153,29,.2);border-color:var(--orange);box-shadow:0 0 0 3px rgba(248,153,29,.25)}
+.st.now b{color:var(--orange)}
+.st.done::after{content:"✓";position:absolute;top:6px;right:9px;color:#6fe3d5;font-weight:900}
+.grid{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:18px}
+.panel{background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.03));border:1px solid var(--line);border-radius:22px;padding:clamp(14px,1.6vw,22px)}
+.panel h2{margin:0 0 12px;font-size:18px;font-weight:800}
+/* podium */
+.podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:14px;min-height:300px;margin-bottom:10px}
+.pod{text-align:center}
+.pod .name{font-weight:800;font-size:clamp(15px,1.5vw,20px);margin-bottom:4px;display:flex;gap:8px;align-items:center;justify-content:center}
+.pod .name i{width:14px;height:14px;border-radius:50%;background:var(--c);display:inline-block;flex:none}
+.pod .pts{font-size:clamp(26px,3vw,44px);font-weight:900;line-height:1}
+.pod .pts small{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.pod .block{margin-top:10px;border-radius:16px 16px 6px 6px;display:grid;place-items:center;font-size:clamp(34px,4vw,60px);font-weight:900;color:rgba(13,23,51,.85);background:linear-gradient(180deg,color-mix(in srgb,var(--c) 85%,#fff),var(--c));box-shadow:0 18px 40px -12px var(--c),inset 0 2px 0 rgba(255,255,255,.4);transition:height .9s cubic-bezier(.2,.8,.2,1)}
+.pod.p1 .block{height:190px}.pod.p2 .block{height:140px}.pod.p3 .block{height:105px}
+.medal{display:inline-grid;place-items:center;width:42px;height:42px;border-radius:50%;font-weight:900;color:#3a2a00;margin-bottom:6px}
+.p1 .medal{background:var(--gold)}.p2 .medal{background:var(--silver)}.p3 .medal{background:var(--bronze)}
+/* list */
+.rows{display:grid;gap:8px}
+.row{display:grid;grid-template-columns:44px minmax(0,1fr) 110px;gap:12px;align-items:center;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.row .rk{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:900;background:rgba(255,255,255,.08)}
+.row .nm{font-weight:700;display:flex;gap:8px;align-items:center}
+.row .nm i{width:12px;height:12px;border-radius:50%;background:var(--c);flex:none}
+.row .mv{font-size:12px;font-weight:800}.mv.up{color:#6fe3a3}.mv.dn{color:#ff8a7a}
+.row .track{height:9px;border-radius:9px;background:rgba(255,255,255,.08);margin-top:6px;overflow:hidden}
+.row .track b{display:block;height:100%;border-radius:9px;background:var(--c);transition:width .9s}
+.row .sc{text-align:right;font-size:24px;font-weight:900}
+.row .sc small{display:block;font-size:11px;color:var(--muted);font-weight:600}
+.row .sub{font-size:12px;color:var(--muted)}
+.flash{animation:flash 1.2s}
+@keyframes flash{0%{box-shadow:0 0 0 0 rgba(248,153,29,.9)}100%{box-shadow:0 0 0 16px rgba(248,153,29,0)}}
+.side{display:grid;gap:18px;align-content:start}
+.mvp{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line)}
+.mvp .n{font-weight:900;color:var(--gold)}
+.mvp .who{font-weight:700}.mvp .who small{display:block;font-weight:500;color:var(--muted);font-size:12px}
+.mvp .p{font-weight:900;font-size:18px}
+.badge{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;align-items:center;padding:10px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--line);margin-bottom:8px}
+.badge .ic{width:48px;height:56px;display:grid;place-items:center}
+.badge b{display:block;font-size:14px}.badge span{font-size:13px;color:var(--muted)}
+.feed div{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:13.5px}
+.feed b{color:var(--gold)}
+.empty{color:var(--muted);font-size:14px}
+.status{position:fixed;left:16px;bottom:12px;font-size:12px;color:var(--muted)}
+.final{display:none;text-align:center;margin-bottom:10px;font-size:clamp(18px,2vw,26px);font-weight:900;color:var(--gold);letter-spacing:.04em}
+.ended .final{display:block}
+.join{max-width:420px;margin:12vh auto;text-align:center}
+.join input{font:inherit;font-size:20px;width:100%;padding:14px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.08);color:var(--ink);text-align:center;letter-spacing:.08em;margin:14px 0}
+.go{font:inherit;font-weight:800;font-size:17px;border:0;border-radius:14px;padding:14px 22px;background:var(--orange);color:#1d1200;cursor:pointer;width:100%}
+.demo{font-size:13px;color:#ffd99a;background:rgba(248,153,29,.12);border:1px solid rgba(248,153,29,.4);border-radius:12px;padding:8px 12px;margin-bottom:12px}
+@media(max-width:1000px){.grid{grid-template-columns:minmax(0,1fr)}.journey{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:600px){.journey{grid-template-columns:repeat(2,minmax(0,1fr))}.podium{min-height:240px;gap:8px}.pod.p1 .block{height:140px}.pod.p2 .block{height:100px}.pod.p3 .block{height:75px}.row{grid-template-columns:36px minmax(0,1fr) 80px}.row .sc{font-size:19px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<div class="status" id="status"></div>
+<script>
+/* ==================================================================
+   GAME ENGINE — shared by the Apps Script backend (Code.gs) and the
+   in-browser demo. All game rules live here; storage comes from DB.
+   ================================================================== */
+function makeEngine(DB) {
+  var SPEED = [50, 30, 20], STREAK_BONUS = 20, BASE = 100;
+  // No speed bonus where we reward reasoning over speed (asking and recommending).
+  var NOSPEED = { detective: 1, duel: 1, care: 1, setup: 1 };
+  // A question whose correct answer has more than one letter (e.g. 'AC') is multi-select: the player must pick exactly that set.
+  function isMulti(it) { return !it.seq && String(it.correct || '').length > 1; }
+  function letters(ch) { return String(ch || '').split(''); }
+
+  function now() { return Date.now(); }
+  function code(n) { var c = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', s = ''; for (var i = 0; i < n; i++) s += c.charAt(Math.floor(Math.random() * c.length)); return s; }
+  function fail(m) { throw new Error(m); }
+  function acts() { return DB.activities(); }
+  function itemsOf(a) { return DB.items().filter(function (x) { return x.activity === a; }).sort(function (x, y) { return x.order - y.order; }); }
+  function itemById(id) { var all = DB.items(); for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i]; return null; }
+  function needTrainer(p) { var u = DB.getToken(p.token); if (!u) fail('AUTH'); var i = String(u).lastIndexOf('|'); return i < 0 ? { name: u, code: 'MD', admin: true } : { name: u.slice(0, i), code: u.slice(i + 1), admin: u.slice(i + 1) === 'ADMIN' }; }
+  // Each session keeps its own list of teams (4, 5 or 6 of the Teams tab).
+  function runTeams(s) { var all = DB.teams(), n = Number(s && s.nTeams) || all.length; return all.slice(0, Math.max(2, Math.min(all.length, n))); }
+  function own(p) { var tr = needTrainer(p), s = DB.getState(String(p.runId || '').toUpperCase()); if (!canSee(tr, s)) fail('This session belongs to another trainer'); return tr; }
+  function canSee(tr, s) { return tr.admin || !s || !s.owner || s.owner === tr.code; }
+  function getState(runId) { var s = DB.getState(String(runId || '').toUpperCase()); if (!s) fail('Session not found'); return s; }
+  function bump(s) { s.v = (s.v || 0) + 1; return s; }
+
+  function pub(it, phase, shown) {
+    if (!it) return null;
+    var o = { id: it.id, activity: it.activity, kind: it.kind, round: it.round, title: it.title, customer: it.customer, reply: it.reply,
+      stem: it.stem, screen: it.kind === 'branch' ? { opening: (it.screen || {}).opening || '' } : it.screen, opts: it.opts, diff: it.diff, badge: it.badge, tip: it.tip, multi: isMulti(it), seq: !!it.seq, time: it.time || 0, persona: it.persona || '' };
+    if (it.kind === 'reflect') o.cards = it.cards.map(function (c, i) { return { q: c.q, hl: c.hl, p: c.p || '', need: (shown === 'all' || (shown || []).indexOf(i) >= 0) ? c.need : '' }; });
+    if (phase === 'revealed') { o.correct = it.correct; o.explanation = it.explanation; o.fab = it.fab; o.refer = it.refer; }
+    return o;
+  }
+
+  function teamBoard(runId) {
+    var players = DB.getPlayers(runId), awards = DB.getAwards(runId), teams = runTeams(DB.getState(runId));
+    var rows = teams.map(function (t) {
+      var mem = players.filter(function (p) { return p.team === t.name; });
+      var active = mem.filter(function (p) { return p.answered > 0; });
+      var sum = active.reduce(function (a, p) { return a + p.points; }, 0);
+      var avg = active.length ? Math.round(sum / active.length) : 0;
+      var aw = awards.filter(function (a) { return a.team === t.name; }).reduce(function (a, x) { return a + Number(x.points || 0); }, 0);
+      return { team: t.name, color: t.color, avg: avg, awards: aw, score: avg + aw, members: mem.length };
+    }).sort(function (a, b) { return b.score - a.score; });
+    rows.forEach(function (r, i) { r.r = i + 1; });
+    var ind = players.slice().sort(function (a, b) { return b.points - a.points || a.joined - b.joined; })
+      .map(function (p, i) { return { k: p.pid, n: p.name, team: p.team, p: p.points, s: p.streak, r: i + 1 }; });
+    function top(key) { var best = null; players.forEach(function (p) { if ((p[key] || 0) > 0 && (!best || p[key] > best[key] || (p[key] === best[key] && p.points > best.points))) best = p; }); return best ? { n: best.name, team: best.team, v: best[key] } : null; }
+    return { teams: rows, players: ind, badges: { asker: top('asker'), screen: top('screen'), safety: top('safety') } };
+  }
+
+  function outline(s) {
+    return itemsOf(s.activity).map(function (it) { return { id: it.id, label: it.title, kind: it.kind, round: it.round, done: !!(s.done || {})[it.id] }; });
+  }
+
+  function goTo(s, idx) {
+    var list = itemsOf(s.activity);
+    if (!list.length) fail('No items in this activity');
+    idx = Math.max(0, Math.min(list.length - 1, idx));
+    var it = list[idx];
+    s.idx = idx; s.itemId = it.id; s.shown = []; s.reveal = null;
+    if (it.kind === 'question') {
+      if ((s.done || {})[it.id]) { s.phase = 'revealed'; s.reveal = DB.getReveal(s.runId, it.id); }
+      else { s.phase = 'open'; s.openedAt = now(); }
+    } else if (it.kind === 'maze') { s.phase = (s.done || {})[it.id] ? 'results' : 'play'; s.openedAt = s.openedAt || now();
+    } else if (it.kind === 'branch') { s.br = s.br || {}; s.phase = (s.done || {})[it.id] ? 'debrief' : 'play';
+    } else if (it.kind === 'fab') { s.fab = s.fab || {}; s.fabv = s.fabv || {}; s.phase = (s.done || {})[it.id] ? 'results' : (s.fabPhase && s.fabPhase[it.id]) || 'build'; }
+    else s.phase = 'reflection';
+    return bump(s);
+  }
+
+  function reveal(s) {
+    var it = itemById(s.itemId); if (!it || it.kind !== 'question') return s;
+    var ans = DB.getAnswers(s.runId, it.id), players = DB.getPlayers(s.runId), byId = {};
+    players.forEach(function (p) { byId[p.pid] = p; });
+    var counts = {}; Object.keys(it.opts).forEach(function (k) { counts[k] = 0; });
+    var ok = ans.filter(function (a) { letters(a.choice).forEach(function (k) { counts[k] = (counts[k] || 0) + 1; }); return a.choice === it.correct; }).sort(function (a, b) { return a.ts - b.ts; });
+    var pts = {}, top = [];
+    var seqPart = function (c) { var n = 0; for (var i = 0; i < it.correct.length; i++) if (c.charAt(i) === it.correct.charAt(i)) n++; return n / it.correct.length; };
+    if (it.seq) { counts = { exact: 0, part: 0, miss: 0 }; ans.forEach(function (a) { var f = seqPart(a.choice); counts[f === 1 ? 'exact' : f >= 0.5 ? 'part' : 'miss']++; }); }
+    ans.forEach(function (a) {
+      var p = byId[a.pid]; if (!p) return;
+      p.answered = (p.answered || 0) + 1;
+      if (it.seq && a.choice !== it.correct) { var fr = seqPart(a.choice); p.streak = 0; var pp = fr >= 0.5 ? Math.round(BASE * (it.diff || 1) * fr / 2 / 10) * 10 : 0; p.points = (p.points || 0) + pp; pts[p.pid] = [pp, 0, 0, 0]; return; }
+      if (a.choice === it.correct) {
+        var rank = ok.indexOf(a), base = BASE * (it.diff || 1), sp = !NOSPEED[it.activity] && rank >= 0 && rank < 3 ? SPEED[rank] : 0;
+        p.streak = (p.streak || 0) + 1;
+        var sb = p.streak >= 2 ? STREAK_BONUS : 0;
+        p.points = (p.points || 0) + base + sp + sb; p.correct = (p.correct || 0) + 1;
+        if (it.badge) p[it.badge] = (p[it.badge] || 0) + 1;
+        pts[p.pid] = [base, sp, sb, p.streak];
+        if (sp) top.push({ n: p.name, team: p.team, s: Math.max(0, Math.round((a.ts - (s.openedAt || a.ts)) / 100) / 10), b: sp });
+      } else { p.streak = 0; pts[p.pid] = [0, 0, 0, 0]; }
+    });
+    DB.setPlayers(s.runId, players);
+    var rv = { correct: it.correct, counts: counts, top: top, pts: pts, answered: ans.length, okN: ok.length, multi: isMulti(it) };
+    DB.saveReveal(s.runId, it.id, rv);
+    s.reveal = rv; s.phase = 'revealed'; s.done = s.done || {}; s.done[it.id] = 1; s.lbv = (s.lbv || 0) + 1;
+    return bump(s);
+  }
+
+  /* FAB Studio: each team writes one FAB for its own customer profile, then everybody votes for the strongest one. */
+  function teamIdx(s, team) { var t = runTeams(s); for (var i = 0; i < t.length; i++) if (t[i].name === team) return i; return -1; }
+  function fabLabels(s) { var subs = s.fab || {}, ts = runTeams(s).filter(function (t) { return subs[t.name]; }); return ts.map(function (t, i) { return { team: t.name, label: String.fromCharCode(65 + i) }; }); }
+  function fabView(s, me) {
+    var subs = s.fab || {}, ph = s.phase, o = { phase: ph, myIdx: me ? teamIdx(s, me.team) : -1, mine: me ? subs[me.team] || null : null, myVote: me ? (s.fabv || {})[me.pid] || '' : '' };
+    if (ph === 'vote' || ph === 'results') {
+      var tally = {}; Object.keys(s.fabv || {}).forEach(function (k) { var t = s.fabv[k]; tally[t] = (tally[t] || 0) + 1; });
+      o.gallery = fabLabels(s).map(function (x) { var v = subs[x.team], g = { label: x.label, idx: teamIdx(s, x.team), device: v.device, f: v.f, a: v.a, b: v.b, c: v.c, own: !!me && me.team === x.team };
+        if (ph === 'results') { g.team = x.team; g.votes = tally[x.team] || 0; } return g; });
+      if (me && o.myVote) { var lb = fabLabels(s).filter(function (x) { return x.team === o.myVote; })[0]; o.myVote = lb ? lb.label : ''; }
+    }
+    return o;
+  }
+
+  /* Feature Map (maze): each player plays the levels on his phone and sends one score per level. */
+  function mazeMax(it, lv) { var L = ((it.screen || {}).levels || [])[lv]; return L ? L.cards.length * 100 + (L.time ? L.time * 5 : 0) : 0; }
+  function mazeView(s, it) {
+    return DB.getPlayers(s.runId).filter(function (p) { return p.maze && Object.keys(p.maze).length; }).map(function (p) {
+      var t = 0; Object.keys(p.maze).forEach(function (k) { t += Math.max(0, p.maze[k]); }); return { n: p.name, team: p.team, lv: Object.keys(p.maze).length, score: t };
+    }).sort(function (a, b) { return b.score - a.score; });
+  }
+  /* Counter Detective (branch): every team talks to its own hidden customer; the team's choices move it through the scenario. */
+  function brScen(s, it, team) { var S = (it.screen || {}).scen || [], i = teamIdx(s, team); return i < 0 || !S.length ? null : S[i % S.length]; }
+  function brNode(sc, id) { return (sc.nodes || {})[id] || null; }
+  function brFinish(s, it, team, st, sc) {
+    if (st.awarded) return;
+    var E = st.end ? brNode(sc, st.end) : null, bonus = E ? (E.best ? 100 : 0) + (E.engage ? 100 : 0) : 0;
+    st.total = st.pts + bonus; st.awarded = 1;
+    if (st.total) DB.addAward({ runId: s.runId, team: team, points: st.total, reason: 'Counter Detective – ' + (E ? E.short || 'path' : 'not finished'), ts: now() });
+    s.lbv = (s.lbv || 0) + 1;
+  }
+  function brView(s, it, team, full) {
+    var sc = brScen(s, it, team); if (!sc) return null;
+    var st = (s.br || {})[team] || { node: sc.start, path: [], pts: 0, tries: {} };
+    var n = brNode(sc, st.node), o = { team: team, persona: sc.persona, node: st.node, end: st.end || '', pts: st.pts, total: st.total || 0, path: st.path, tries: (st.tries || {})[st.node] || 0 };
+    if (n) o.cur = { say: n.say, fb: o.tries ? n.fb || '' : '', prompt: n.prompt || '', step: n.step || '', end: !!n.end, title: n.title || '', note: n.note || '', best: !!n.best, engage: !!n.engage, choices: (n.choices || []).map(function (c, i) { return { t: c.t, i: i, used: (st.used || {})[st.node + ':' + i] ? 1 : 0 }; }) };
+    if (full) { o.profile = sc.profile; o.need = sc.need; o.bestDevice = sc.bestDevice; o.name = sc.name; }
+    return o;
+  }
+
+  var A = {
+    config: function () { return { title: DB.config().title, org: DB.config().org, teams: DB.teams(), activities: acts(), presets: DB.presets() }; },
+    login: function (p) { var m = DB.auth(String(p.username || '').trim(), String(p.password || '')); if (!m) fail('Wrong username or password'); if (typeof m === 'string') m = { name: m, code: 'MD' }; var t = code(24); DB.setToken(t, m.name + '|' + m.code); return { token: t, name: m.name, code: m.code }; },
+    runs: function (p) { var tr = needTrainer(p); return { runs: DB.listRuns().map(function (r) { var s = DB.getState(r.runId) || {}; return { runId: r.runId, created: r.created, phase: s.phase, activity: s.activity, owner: s.owner || '', nTeams: runTeams(s).length, participants: DB.getPlayers(r.runId).length }; }).filter(function (r) { return tr.admin || !r.owner || r.owner === tr.code; }).reverse() }; },
+    createRun: function (p) {
+      var tr = needTrainer(p), pre = String(tr.code || 'MD').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'MD';
+      var nT = Math.max(2, Math.min(DB.teams().length, Number(p.nTeams) || DB.teams().length));
+      return DB.lock(function () {
+        var mine = DB.listRuns().filter(function (r) { return r.runId.indexOf(pre + '-') === 0; }).length, id;
+        do { mine++; id = pre + '-' + ('00' + mine).slice(-3); } while (DB.getState(id));
+        DB.addRun({ runId: id, created: now() });
+        DB.setState(id, { runId: id, v: 1, lbv: 0, phase: 'lobby', activity: '', idx: -1, itemId: '', shown: [], done: {}, reveal: null, owner: pre, trainer: tr.name, nTeams: nT });
+        return { runId: id };
+      });
+    },
+    join: function (p) {
+      var s = getState(p.runId), name = String(p.name || '').trim().slice(0, 40), team = String(p.team || '');
+      if (!name) fail('Please enter your name');
+      if (!runTeams(s).some(function (t) { return t.name === team; })) fail('Please choose your team');
+      return DB.lock(function () {
+        var ps = DB.getPlayers(s.runId);
+        var me = p.pid ? ps.filter(function (x) { return x.pid === p.pid; })[0] : null;
+        if (me) { me.name = name; me.team = team; DB.setPlayers(s.runId, ps); }
+        else { me = { pid: code(10), name: name, team: team, emp: String(p.emp || ''), joined: now(), points: 0, streak: 0, correct: 0, answered: 0, asker: 0, screen: 0, safety: 0 }; DB.addPlayer(s.runId, me); }
+        return { pid: me.pid, name: me.name, team: me.team };
+      });
+    },
+    state: function (p) {
+      var s = getState(p.runId);
+      if (p.v && Number(p.v) === s.v) return { same: true, lbv: s.lbv };
+      var it = itemById(s.itemId), act = acts().filter(function (a) { return a.key === s.activity; })[0] || null;
+      var list = s.activity ? itemsOf(s.activity) : [];
+      var mine = null;
+      if (p.pid && it && it.kind === 'question') { var a = DB.getAnswers(s.runId, it.id).filter(function (x) { return x.pid === p.pid; })[0]; if (a) mine = a.choice; }
+      var st = { v: s.v, lbv: s.lbv, phase: s.phase, activity: s.activity, idx: s.idx, itemId: s.itemId, shown: s.shown, openedAt: s.openedAt, nTeams: runTeams(s).length, trainer: s.trainer || '' };
+      if (s.phase === 'revealed') st.reveal = s.reveal;
+      var qn = 0; for (var i = 0; i <= s.idx && i < list.length; i++) if (list[i].kind === 'question') qn++;
+      var fab = null;
+      if (it && it.kind === 'fab') { var me = p.pid ? DB.getPlayers(s.runId).filter(function (x) { return x.pid === p.pid; })[0] : null; fab = fabView(s, me); }
+      var maze = null, br = null;
+      if (it && (it.kind === 'maze' || it.kind === 'branch') && p.pid) {
+        var me2 = DB.getPlayers(s.runId).filter(function (x) { return x.pid === p.pid; })[0];
+        if (me2 && it.kind === 'maze') maze = { done: me2.maze || {} };
+        if (me2 && it.kind === 'branch') br = brView(s, it, me2.team, s.phase === 'debrief');
+      }
+      if (it && it.kind === 'branch' && s.phase === 'debrief') br = { mine: br, all: runTeams(s).map(function (t) { return brView(s, it, t.name, true); }).filter(Boolean) };
+      return { state: st, item: pub(it, s.phase, s.shown), act: act, total: list.filter(function (x) { return x.kind === 'question'; }).length, qn: qn, mine: mine, fab: fab, maze: maze, br: br };
+    },
+    answer: function (p) {
+      var s = getState(p.runId);
+      if (s.phase !== 'open' || s.itemId !== p.itemId) fail('Voting is closed');
+      var it = itemById(p.itemId); if (!it) fail('Invalid choice');
+      if (it.time && s.openedAt && now() - s.openedAt > (it.time + 3) * 1000) fail("Time's up – answers are closed");
+      if (isMulti(it)) { var ls = letters(p.choice); if (!ls.length || ls.some(function (k) { return !it.opts[k]; }) || ls.slice().sort().join('') !== p.choice || ls.length !== Object.keys(ls.reduce(function (o, k) { o[k] = 1; return o; }, {})).length) fail('Invalid choice'); }
+      else if (it.seq) { var sq = String(p.choice || '').split(''), ks = Object.keys(it.opts); if (sq.length !== ks.length || sq.slice().sort().join('') !== ks.slice().sort().join('')) fail('Invalid choice'); }
+      else if (!it.opts[p.choice]) fail('Invalid choice');
+      return DB.lock(function () {
+        if (!DB.getPlayers(s.runId).some(function (x) { return x.pid === p.pid; })) fail('NOJOIN');
+        if (!DB.markAnswer(s.runId, it.id, p.pid)) fail('Already answered');
+        DB.addAnswer({ runId: s.runId, itemId: it.id, pid: p.pid, choice: p.choice, ts: now() });
+        return { choice: p.choice };
+      });
+    },
+    mazescore: function (p) {
+      return DB.lock(function () {
+        var s = getState(p.runId), it = itemById(s.itemId);
+        if (!it || it.kind !== 'maze' || s.phase !== 'play') fail('The game is over');
+        var lv = Number(p.level), L = ((it.screen || {}).levels || [])[lv]; if (!L) fail('Invalid level');
+        var ps = DB.getPlayers(s.runId), me = ps.filter(function (x) { return x.pid === p.pid; })[0]; if (!me) fail('NOJOIN');
+        me.maze = me.maze || {}; if (me.maze[lv] != null) return { score: me.maze[lv], again: true };
+        var sc = Math.round(Number(p.score) || 0); sc = Math.max(-L.cards.length * 50, Math.min(mazeMax(it, lv), sc));
+        me.maze[lv] = sc; me.points = (me.points || 0) + Math.max(0, sc); me.answered = (me.answered || 0) + 1; me.correct = (me.correct || 0) + Math.max(0, Math.min(L.cards.length, Number(p.ok) || 0));
+        DB.setPlayers(s.runId, ps); s.lbv = (s.lbv || 0) + 1; bump(s); DB.setState(s.runId, s);
+        return { score: sc };
+      });
+    },
+    brchoose: function (p) {
+      return DB.lock(function () {
+        var s = getState(p.runId), it = itemById(s.itemId);
+        if (!it || it.kind !== 'branch' || s.phase !== 'play') fail('The conversation is closed');
+        var me = DB.getPlayers(s.runId).filter(function (x) { return x.pid === p.pid; })[0]; if (!me) fail('NOJOIN');
+        var sc = brScen(s, it, me.team); if (!sc) fail('No customer for this team');
+        s.br = s.br || {}; var st = s.br[me.team] = s.br[me.team] || { node: sc.start, path: [], pts: 0, tries: {}, used: {} };
+        if (st.end) fail('Your team has finished');
+        if (String(p.node) !== st.node) fail('Your team already answered – look at the screen');
+        var n = brNode(sc, st.node), ch = n && n.choices ? n.choices[Number(p.i)] : null; if (!ch) fail('Invalid choice');
+        st.used = st.used || {}; st.tries = st.tries || {};
+        if (st.used[st.node + ':' + p.i]) fail('Already tried');
+        st.used[st.node + ':' + p.i] = 1;
+        if (ch.retry) { st.tries[st.node] = (st.tries[st.node] || 0) + 1; st.path.push({ n: st.node, i: Number(p.i), pts: 0, r: 1, by: me.name }); }
+        else {
+          var pts = Math.max(0, (ch.pts || 0) - 50 * (st.tries[st.node] || 0)); st.pts += pts;
+          st.path.push({ n: st.node, i: Number(p.i), pts: pts, by: me.name }); st.node = ch.to;
+          var nx = brNode(sc, ch.to); if (nx && nx.end) { st.end = ch.to; brFinish(s, it, me.team, st, sc); }
+        }
+        bump(s); DB.setState(s.runId, s);
+        return { ok: 1 };
+      });
+    },
+    fabsubmit: function (p) {
+      var cut = function (x, n) { return String(x || '').trim().slice(0, n); };
+      return DB.lock(function () {
+        var s = getState(p.runId), it = itemById(s.itemId);
+        if (!it || it.kind !== 'fab' || s.phase !== 'build') fail('Writing time is over');
+        var me = DB.getPlayers(s.runId).filter(function (x) { return x.pid === p.pid; })[0]; if (!me) fail('NOJOIN');
+        var v = { device: cut(p.device, 60), f: cut(p.f, 300), a: cut(p.a, 300), b: cut(p.b, 400), c: cut(p.c, 200), by: me.name, ts: now() };
+        if (!v.f || !v.b) fail('Write at least the Feature and the Benefit');
+        s.fab = s.fab || {}; s.fab[me.team] = v; bump(s); DB.setState(s.runId, s);
+        return { saved: v };
+      });
+    },
+    fabvote: function (p) {
+      return DB.lock(function () {
+        var s = getState(p.runId), it = itemById(s.itemId);
+        if (!it || it.kind !== 'fab' || s.phase !== 'vote') fail('Voting is closed');
+        var me = DB.getPlayers(s.runId).filter(function (x) { return x.pid === p.pid; })[0]; if (!me) fail('NOJOIN');
+        var x = fabLabels(s).filter(function (y) { return y.label === String(p.label || ''); })[0];
+        if (!x) fail('Invalid choice'); if (x.team === me.team) fail('Vote for another team');
+        s.fabv = s.fabv || {}; s.fabv[me.pid] = x.team; bump(s); DB.setState(s.runId, s);
+        return { label: x.label };
+      });
+    },
+    tstate: function (p) {
+      own(p);
+      var s = getState(p.runId), it = itemById(s.itemId), live = {};
+      var liveN = 0;
+      if (it && it.kind === 'question') { Object.keys(it.opts).forEach(function (k) { live[k] = 0; }); DB.getAnswers(s.runId, it.id).forEach(function (a) { liveN++; letters(a.choice).forEach(function (k) { live[k] = (live[k] || 0) + 1; }); }); }
+      var ps = DB.getPlayers(s.runId);
+      return { state: s, item: it ? pub(it, 'revealed', 'all') : null, outline: s.activity ? outline(s) : [], live: live, liveN: liveN,
+        participants: ps.map(function (x) { return { n: x.name, team: x.team }; }), activities: acts(), teams: runTeams(s), presets: DB.presets(),
+        fab: it && it.kind === 'fab' ? { subs: s.fab || {}, view: fabView(s, null), voters: Object.keys(s.fabv || {}).length } : null,
+        maze: it && it.kind === 'maze' ? mazeView(s, it) : null,
+        br: it && it.kind === 'branch' ? runTeams(s).map(function (t) { return brView(s, it, t.name, true); }).filter(Boolean) : null };
+    },
+    advance: function (p) {
+      own(p);
+      return DB.lock(function () {
+        var s = getState(p.runId), op = p.op;
+        if (op === 'activity') { if (s.phase === 'open') reveal(s); s.activity = p.to; s.done = s.done || {}; goTo(s, 0); }
+        else if (op === 'goto') { if (s.phase === 'open') reveal(s); goTo(s, Number(p.to)); }
+        else if (op === 'reveal') { if (s.phase === 'open') reveal(s); }
+        else if (op === 'fabvote' || op === 'fabresults' || op === 'fabbuild') {
+          var fi = itemById(s.itemId); if (!fi || fi.kind !== 'fab') fail('Not a FAB Studio step');
+          s.fabPhase = s.fabPhase || {}; s.done = s.done || {};
+          if (op === 'fabbuild') { s.phase = 'build'; delete s.done[fi.id]; }
+          else if (op === 'fabvote') { if (!Object.keys(s.fab || {}).length) fail('No team has submitted yet'); s.phase = 'vote'; delete s.done[fi.id]; }
+          else { s.phase = 'results'; s.done[fi.id] = 1; s.lbv = (s.lbv || 0) + 1; }
+          s.fabPhase[fi.id] = s.phase; bump(s);
+        }
+        else if (op === 'mazeend' || op === 'mazeplay') { var mi = itemById(s.itemId); if (!mi || mi.kind !== 'maze') fail('Not Feature Map'); s.done = s.done || {};
+          if (op === 'mazeend') { s.phase = 'results'; s.done[mi.id] = 1; s.lbv = (s.lbv || 0) + 1; } else { s.phase = 'play'; delete s.done[mi.id]; } bump(s); }
+        else if (op === 'brdebrief' || op === 'brplay') { var bi = itemById(s.itemId); if (!bi || bi.kind !== 'branch') fail('Not Counter Detective'); s.done = s.done || {}; s.br = s.br || {};
+          if (op === 'brdebrief') { runTeams(s).forEach(function (t) { var sc = brScen(s, bi, t.name); if (!sc) return; var st = s.br[t.name] = s.br[t.name] || { node: sc.start, path: [], pts: 0, tries: {}, used: {} }; brFinish(s, bi, t.name, st, sc); }); s.phase = 'debrief'; s.done[bi.id] = 1; }
+          else { s.phase = 'play'; delete s.done[bi.id]; } bump(s); }
+        else if (op === 'card') { s.shown = Number(p.to) < 0 ? 'all' : (s.shown === 'all' ? 'all' : (s.shown || []).concat([Number(p.to)])); bump(s); }
+        else if (op === 'end') { if (s.phase === 'open') reveal(s); s.phase = 'ended'; bump(s); }
+        else if (op === 'reopen') { s.phase = s.activity ? 'reflection' : 'lobby'; if (s.activity) goTo(s, s.idx); else bump(s); }
+        else if (op === 'lobby') { if (s.phase === 'open') reveal(s); s.phase = 'lobby'; s.activity = ''; s.itemId = ''; s.idx = -1; bump(s); }
+        DB.setState(s.runId, s);
+        return { v: s.v };
+      });
+    },
+    award: function (p) {
+      own(p);
+      var s = getState(p.runId);
+      if (!runTeams(DB.getState(p.runId)).some(function (t) { return t.name === p.team; })) fail('Unknown team');
+      return DB.lock(function () {
+        DB.addAward({ runId: s.runId, team: p.team, points: Number(p.points) || 0, reason: String(p.reason || '').slice(0, 60), ts: now() });
+        s = getState(p.runId); s.lbv = (s.lbv || 0) + 1; bump(s); DB.setState(s.runId, s);
+        return { lbv: s.lbv };
+      });
+    },
+    awards: function (p) { own(p); return { awards: DB.getAwards(String(p.runId).toUpperCase()) }; },
+    board: function (p) {
+      var s = getState(p.runId);
+      if (p.lbv !== undefined && p.lbv !== '' && Number(p.lbv) === s.lbv) return { same: true };
+      var b = teamBoard(s.runId); b.lbv = s.lbv; b.phase = s.phase; b.activity = s.activity;
+      var played = {}; DB.items().forEach(function (it) { if ((s.done || {})[it.id]) played[it.activity] = 1; }); b.played = Object.keys(played);
+      var aw = DB.getAwards(s.runId); b.recent = aw.slice(-4).reverse().map(function (a) { return { team: a.team, reason: a.reason, points: a.points }; });
+      b.sprint = aw.some(function (a) { return /sprint/i.test(a.reason); }); b.flip = aw.some(function (a) { return /flip/i.test(a.reason); });
+      return b;
+    },
+    results: function (p) {
+      own(p);
+      var s = getState(p.runId), b = teamBoard(s.runId);
+      var items = DB.items().filter(function (it) { return it.kind === 'question' && (s.done || {})[it.id]; }).map(function (it) {
+        var rv = DB.getReveal(s.runId, it.id) || { counts: {}, answered: 0 };
+        var c = rv.okN !== undefined ? rv.okN : (rv.counts[it.correct] || 0);
+        return { activity: it.activity, label: it.title, round: it.round, correct: it.correct, counts: rv.counts, answered: rv.answered || 0, ok: c };
+      });
+      b.items = items; b.awards = DB.getAwards(s.runId); return b;
+    }
+  };
+
+  return {
+    handle: function (p) {
+      var fn = A[p.action]; if (!fn) fail('Unknown action');
+      return fn(p);
+    }
+  };
+}
+
+/* Recognition medallions (SVG) – United Pharmacy palette */
+const BADGE_DEF = {
+  champion: { c1: '#FFC94A', c2: '#F8991D', label: 'Champion Team', ar: 'الفريق البطل',
+    icon: '<path d="M-14-16h28v8a14 14 0 0 1-28 0z" fill="#fff"/><path d="M-14-12h-7a7 7 0 0 0 7 10M14-12h7a7 7 0 0 1-7 10" stroke="#fff" stroke-width="3.5" fill="none"/><rect x="-3" y="6" width="6" height="7" fill="#fff"/><rect x="-10" y="13" width="20" height="5" rx="2" fill="#fff"/>' },
+  mvp: { c1: '#5CC3F0', c2: '#188CCD', label: 'MVP', ar: 'اللاعب الأعلى نقاطاً',
+    icon: '<path d="M0-19l5.6 11.6 12.7 1.8-9.2 9 2.2 12.7L0 10.1l-11.3 6 2.2-12.7-9.2-9 12.7-1.8z" fill="#fff"/>' },
+  asker: { c1: '#3ED2C3', c2: '#00A99B', label: 'Sharp Asker', ar: 'السائل الذكي',
+    icon: '<circle cx="-4" cy="-4" r="11" stroke="#fff" stroke-width="4.5" fill="none"/><path d="M4 4l11 11" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M-8-6a5 5 0 0 1 5-4" stroke="#fff" stroke-width="2.5" stroke-linecap="round" fill="none"/>' },
+  screen: { c1: '#4FA9F0', c2: '#223974', label: 'Screen Master', ar: 'خبير القراءات',
+    icon: '<rect x="-17" y="-14" width="34" height="24" rx="5" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M2-11l-9 11h7l-3 9 9-12h-7z" fill="#F8991D"/><rect x="-6" y="13" width="12" height="4" rx="2" fill="#fff"/>' },
+  safety: { c1: '#4CC98E', c2: '#1E9E6A', label: 'Safety Hero', ar: 'بطل السلامة',
+    icon: '<path d="M0-19l16 6v9c0 11-7 19-16 23C-9 15-16 7-16-4v-9z" fill="#fff"/><path d="M-7 1l5 5 9-11" stroke="#1E9E6A" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>' }
+};
+function badgeSVG(kind, size) {
+  const b = BADGE_DEF[kind] || BADGE_DEF.mvp, id = 'g' + kind + Math.random().toString(36).slice(2, 7);
+  return `<svg viewBox="-60 -60 120 140" width="${size}" height="${Math.round(size * 140 / 120)}" role="img" aria-label="${b.label}">
+  <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${b.c1}"/><stop offset="1" stop-color="${b.c2}"/></linearGradient></defs>
+  <path d="M-30 30l-14 46 16-8 10 14 12-44z" fill="${b.c2}"/><path d="M30 30l14 46-16-8-10 14-12-44z" fill="${b.c2}"/>
+  <path d="M-30 30l-14 46 16-8 10 14 12-44z" fill="#000" opacity=".15"/>
+  ${Array.from({ length: 24 }, (_, i) => { const a = i / 24 * Math.PI * 2; return `<circle cx="${(52 * Math.cos(a)).toFixed(1)}" cy="${(52 * Math.sin(a)).toFixed(1)}" r="8" fill="url(#${id})"/>`; }).join('')}
+  <circle r="52" fill="url(#${id})"/><circle r="42" fill="#fff" opacity=".95"/><circle r="36" fill="#223974"/>
+  <circle r="36" fill="none" stroke="url(#${id})" stroke-width="2.5"/>
+  <g transform="scale(1.05)">${b.icon}</g></svg>`;
+}
+
+const SEED = {"teams": [{"name": "Falcons", "color": "#E8532F"}, {"name": "Oasis", "color": "#188CCD"}, {"name": "Pearls", "color": "#00A99B"}, {"name": "Palms", "color": "#F8991D"}, {"name": "Horizon", "color": "#1E9E6A"}, {"name": "Comets", "color": "#38C6F4"}], "activities": [{"key": "maze", "title": "Feature Map", "sub": "Zoom in · Respiratory devices – walk the maze, flip the cards, put every feature in the right device", "color": "#00A99B"}, {"key": "detective", "title": "Counter Detective", "sub": "Zoom in · Diabetes devices – team game: same sentence, different customer", "color": "#188CCD"}, {"key": "radar", "title": "Device Radar", "sub": "Zoom in · Blood pressure + final review – indicators, alarms and correct use", "color": "#F8991D"}], "presets": [{"reason": "Best reflection answer", "points": 50}, {"reason": "Teach-back bonus", "points": 100}, {"reason": "Best team debrief", "points": 100}], "items": [{"activity": "maze", "kind": "maze", "round": "Respiratory", "title": "Feature Map – Respiratory devices", "customer": "", "reply": "", "stem": "Walk the maze, flip every card and put the feature in the right device.", "screen": {"levels": [{"title": "الفئات: وش يسوي كل جهاز؟", "time": 0, "enemies": 0, "wallet": [{"t": "Nebuliser · جهاز البخار", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/e/l/el-df-026.png"}, {"t": "Oxygen concentrator · جهاز الأكسجين", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/e/l/el-km-102.webp"}, {"t": "CPAP / BiPAP", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/e/l/el-km-104.webp"}], "cards": [{"t": "يحوّل الدواء السائل لرذاذ دقيق يستنشقه المريض", "a": 0, "why": "Nebuliser – الدواء يوصل للمجاري التنفسية مباشرة"}, {"t": "يستخدم في الربو والـ COPD مع موسّعات الشعب أو الكورتيزون", "a": 0, "why": "Nebuliser – حسب الوصفة"}, {"t": "ياخذ هوا الغرفة ويطلّع هوا غني بالأكسجين", "a": 1, "why": "Oxygen concentrator – بدون أسطوانة"}, {"t": "لمريض نسبة الأكسجين في دمه منخفضة، والتدفق والمدة حسب الوصفة", "a": 1, "why": "Oxygen concentrator"}, {"t": "يعطي ضغط هوا يفتح مجرى التنفس وقت النوم", "a": 2, "why": "CPAP / BiPAP – مو أكسجين"}, {"t": "علاج أساسي لانقطاع النفس الانسدادي وقت النوم · OSA", "a": 2, "why": "CPAP"}, {"t": "يطلّع بخار ماء ساخن للزكام", "a": -1, "why": "جهاز البخار يطلّع رذاذ دواء موصوف، مو بخار ماء"}, {"t": "كل مريض عنده ضيق تنفس يحتاج أكسجين", "a": -1, "why": "القرار حسب التقييم وقياس الأكسجين والطبيب"}]}, {"title": "أجهزة البخار (Nebulisers)", "time": 90, "enemies": 0, "wallet": [{"t": "Microlife NEB 210", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/e/l/el-df-026.png"}, {"t": "Microlife NEB 150 MINI", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/r/e/resq_microlife_nebulizer_150_mini.webp"}, {"t": "Beurer IH 18", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/b/e/beurer_compressor_nebulizer_ih_18.jpg"}], "cards": [{"t": "تدفق هوا قابل للتعديل · Adjustable Flow Rate", "a": 0, "why": "Microlife NEB 210"}, {"t": "يشتغل 30 دقيقة ويرتاح 30 دقيقة", "a": 0, "why": "Microlife NEB 210 – operating cycle"}, {"t": "ضاغط صغير Micro-Compressor، سهل تشيله في السفر", "a": 1, "why": "Microlife NEB 150 MINI"}, {"t": "حامل للنيبولايزر على ظهر الجهاز", "a": 1, "why": "Microlife NEB 150 MINI"}, {"t": "مصمم يوصل العلاج للمجاري العليا والسفلى · MMAD 3.16", "a": 2, "why": "Beurer IH 18"}, {"t": "لعميل يفضّل ماركة Beurer وجهاز ضاغط للبيت", "a": 2, "why": "Beurer IH 18"}, {"t": "يشتغل بالموجات فوق الصوتية بدون ضاغط", "a": -1, "why": "الأجهزة كلها Compressor nebulisers"}, {"t": "جزيئات أكبر من 5 ميكرون توصل للرئة", "a": -1, "why": "أكبر من 5 ميكرون تترسب في الأنف والحلق"}]}, {"title": "أجهزة الأكسجين", "time": 90, "enemies": 1, "wallet": [{"t": "Yuwell 8F-5A", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/e/l/el-km-102.webp"}, {"t": "Yuwell 7F-10", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/e/l/el-km-103.webp"}, {"t": "I Care Fingertip Pulse Oximeter", "img": ""}], "cards": [{"t": "من نص لتر إلى 5 لتر، وصوته حوالي 48 ديسيبل", "a": 0, "why": "Yuwell 8F-5A"}, {"t": "عجلات وريموت وتايمر للإيقاف التلقائي", "a": 0, "why": "Yuwell 8F-5A"}, {"t": "من 1 إلى 10 لتر – للوصفات فوق 5 لتر", "a": 1, "why": "Yuwell 7F-10"}, {"t": "تشغيل متواصل، وأقل مدة تشغيل 30 دقيقة كل مرة", "a": 1, "why": "Yuwell 7F-10"}, {"t": "يقيس تشبّع الأكسجين SpO₂ والنبض في البيت", "a": 2, "why": "Pulse oximeter"}, {"t": "بيع إضافي طبيعي لمريض جهاز الأكسجين", "a": 2, "why": "Cross-selling opportunity"}, {"t": "لازم يتعبّى أكسجين لما يخلص", "a": -1, "why": "هذي الأسطوانة – جهاز التركيز يشتغل دام فيه كهرباء"}, {"t": "المريض يرفع التدفق بنفسه إذا تعب", "a": -1, "why": "التدفق والمدة حسب الوصفة بس"}]}, {"title": "CPAP و BiPAP قصاد الأكسجين", "time": 90, "enemies": 2, "wallet": [{"t": "Yuwell YH-550", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/e/l/el-km-104.webp"}, {"t": "Yuwell YH-825", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/e/l/el-km-105.webp"}, {"t": "Yuwell 8F-5A", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/e/l/el-km-102.webp"}], "cards": [{"t": "CPAP و Auto CPAP من 4 إلى 20 cmH₂O", "a": 0, "why": "Yuwell YH-550"}, {"t": "تنبيه صوتي لتسريب الهوا من الماسك", "a": 0, "why": "YH-550 – يراجع الماسك والوصلات"}, {"t": "5 أوضاع يحددها الطبيب: CPAP · S · T · ST · VGPS", "a": 1, "why": "Yuwell YH-825 Bi-Level"}, {"t": "ضغط شهيق IPAP أعلى من ضغط الزفير EPAP، يساعد في طرد CO₂", "a": 1, "why": "Bi-Level"}, {"t": "يرفع نسبة الأكسجين في الهوا اللي يتنفسه المريض", "a": 2, "why": "جهاز الأكسجين – مو جهاز ضغط هوا"}, {"t": "إنذار لانخفاض تركيز الأكسجين أو انقطاع الكهرباء", "a": 2, "why": "Yuwell 8F-5A alarms"}, {"t": "كل مريض انقطاع نفس يحتاج BiPAP", "a": -1, "why": "مو كل مريض OSA يحتاج BiPAP"}, {"t": "المريض يرفع ضغط الـ CPAP بنفسه إذا حس بتسريب", "a": -1, "why": "الضغط يحدده الطبيب – التسريب: راجع الماسك"}]}]}, "opts": {}, "correct": "", "diff": 1, "explanation": "", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "persona": "", "id": "FM-01", "order": 1}, {"activity": "detective", "kind": "branch", "round": "Diabetes", "title": "Counter Detective – Same sentence, different customer", "customer": "", "reply": "", "stem": "Every team hears the same sentence. Uncover the need, suggest with FAB, handle the objection, close and engage.", "screen": {"opening": "السلام عليكم، أبغى جهاز سكر.", "scen": [{"persona": "khalid", "name": "خالد", "profile": "ابن يشتري جهاز لأبوه (72 سنة)، نظره ضعيف ويبغى يقيس بنفسه", "need": "الأب يبغى يقيس بنفسه بس ما يقرأ الأرقام", "bestDevice": "EASYMAX Voice", "start": "c", "nodes": {"c": {"say": "السلام عليكم، أبغى جهاز سكر.", "prompt": "كيف تبدأ معه؟", "choices": [{"t": "وعليكم السلام، أبشر. كم ميزانيتك تقريبًا عشان أختصر عليك؟", "to": null, "pts": 0, "retry": true, "fb": "أبي أفهم أول قبل ما أشتري…"}, {"t": "وعليكم السلام، حياك الله. أبشر، الجهاز لك ولا لأحد من أهلك؟", "to": "q", "pts": 100, "retry": false}, {"t": "وعليكم السلام، الأجهزة كلها على الرف اللي وراك، شوف اللي يعجبك وأنا أشرحه لك.", "to": null, "pts": 0, "retry": true, "fb": "أبي أفهم أول قبل ما أشتري…"}, {"t": "وعليكم السلام، عندنا اليوم عرض على هذا الجهاز وعليه شرائط هدية، تبغاه؟", "to": null, "pts": 0, "retry": true, "fb": "أبي أفهم أول قبل ما أشتري…"}], "fb": "لحظة… أنا ما أعرف وش يناسب أبوي أصلًا.", "step": "👋 Connect"}, "q": {"say": "لأبوي، عمره اثنين وسبعين، والدكتور قال يقيس مرتين في اليوم.", "prompt": "وش تسأل الحين؟", "choices": [{"t": "كم علبة شرائط يحتاج في الشهر؟", "to": null, "pts": 0, "retry": true, "fb": "ما أدري والله… أبي شي يناسبه هو."}, {"t": "تبغى ماركة معينة؟ عندنا كل الماركات.", "to": null, "pts": 0, "retry": true, "fb": "ما أدري والله… أبي شي يناسبه هو."}, {"t": "الوالد بيقيس بنفسه؟ وفيه شي يصعّب عليه القياس، مثل النظر أو اليدين؟", "to": "f", "pts": 100, "retry": false}, {"t": "تبغى جهاز فيه بلوتوث يرسل القراءات للجوال؟", "to": null, "pts": 0, "retry": true, "fb": "ما أدري والله… أبي شي يناسبه هو."}], "fb": "ما أدري والله… أبي شي يناسبه هو.", "step": "🔍 Question"}, "f": {"say": "هو يحب يعتمد على نفسه، بس نظره ضعيف وما يشوف الأرقام الصغيرة، ويناديني كل مرة.", "prompt": "أكّد احتياجه بجملة وحدة:", "choices": [{"t": "يعني تبغى أرخص جهاز يكفيه.", "to": null, "pts": 0, "retry": true, "fb": "لا، مو كذا بالضبط…"}, {"t": "يعني أنت اللي بتقيس له كل مرة.", "to": null, "pts": 0, "retry": true, "fb": "لا، مو كذا بالضبط…"}, {"t": "يعني تبغى جهاز شاشته ملونة وحلوة.", "to": null, "pts": 0, "retry": true, "fb": "لا، مو كذا بالضبط…"}, {"t": "يعني الوالد يبغى يقيس بنفسه، والمشكلة إنه ما يقرأ الرقم. صح؟", "to": "s", "pts": 100, "retry": false}], "fb": "لا، مو كذا بالضبط…", "step": "✅ Confirm"}, "s": {"say": "إيه بالضبط، هذا اللي أبيه.", "prompt": "وش ترشح، وكيف تقولها؟", "choices": [{"t": "Accu-Chek Instant: شاشته كبيرة ومضيئة، فيشوف النتيجة أوضح.", "to": "s2", "pts": 50, "retry": false}, {"t": "OneTouch Select Plus Flex: يرسل القراءات لجوالك، فتتابعه أنت من بعيد.", "to": "s2", "pts": 30, "retry": false}, {"t": "EASYMAX Voice: ينطق النتيجة ويعيدها، فالوالد يقيس ويعرف نتيجته بنفسه بدون ما يناديك.", "to": "o", "pts": 100, "retry": false}, {"t": "أرخص جهاز عندنا يكفيه، كلها تقيس نفس الشي.", "to": "s2", "pts": 0, "retry": false}], "step": "💊 Suggest · FAB"}, "s2": {"say": "بس أبوي حتى الشاشة الكبيرة يتعب يقراها، وأنا أبيه يكون مستقل…", "prompt": "العميل متردد. وش تسوي؟", "choices": [{"t": "معك حق، أجل الأنسب له EASYMAX Voice: ينطق النتيجة ويعيدها، فيعرفها بنفسه.", "to": "o", "pts": 50, "retry": false}, {"t": "الجهاز هذا ممتاز، والوالد بيتعود عليه مع الوقت.", "to": "E5", "pts": 0, "retry": false}], "step": "💊 Suggest – the customer hesitates"}, "o": {"say": "طيب بس هذا أغلى من الجهاز اللي بالعرض هناك…", "prompt": "كيف ترد؟", "choices": [{"t": "خلاص، خذ اللي بالعرض، كلها نفس الشي.", "to": "E3", "pts": 0, "retry": false}, {"t": "ترى الأجهزة اللي بالعرض قراءتها غلط، عشان كذا رخيصة.", "to": "E4", "pts": 0, "retry": false}, {"t": "السعر ثابت يا أخوي، ما أقدر أسوي لك شي.", "to": "E4", "pts": 0, "retry": false}, {"t": "معك حق، فيه فرق. بس الوالد ما يشوف الأرقام، وهذا يخليه يسمع نتيجته بنفسه. وخلني أوضح لك سعر شرائطه بعد.", "to": "k", "pts": 100, "retry": false}], "step": "🛡️ Objection"}, "k": {"say": "مقتنع. بس أبوي أول مرة يستخدم جهاز يتكلم.", "prompt": "كيف تقفل وتبدأ العلاقة؟", "choices": [{"t": "تفضل الفاتورة، والكتيب فيه كل الخطوات.", "to": "E2", "pts": 0, "retry": false}, {"t": "نجربه الحين قدامك: نتأكد إن الصوت عربي وواضح، وأوريك خطوات القياس عشان تعلمها الوالد، وأتصل عليكم بعد أسبوع أتطمن.", "to": "E1", "pts": 100, "retry": false}], "step": "🤝 Close & Engage"}, "E1": {"title": "🏆 عميل راضٍ وعلاقة طويلة", "short": "best match + engage", "best": true, "engage": true, "end": true, "say": ""}, "E2": {"title": "🛒 تم البيع… بس بدون متابعة", "short": "sold, no engage", "best": true, "engage": false, "note": "الجهاز صح، بس العميل طلع بدون تجربة أو متابعة.", "end": true, "say": ""}, "E3": {"title": "💸 العميل أخذ الأرخص – والاحتياج ما اتحل", "short": "cheapest", "best": false, "engage": false, "note": "سلّمت عند أول اعتراض بدل ما تربط السعر باحتياجه.", "end": true, "say": ""}, "E4": {"title": "🚪 العميل طلع وما رجع", "short": "customer left", "best": false, "engage": false, "note": "الرد على الاعتراض ما أقنعه، أو فيه معلومة غلط.", "end": true, "say": ""}, "E5": {"title": "⚠️ جهاز مو مناسب لاحتياجه", "short": "wrong device", "best": false, "engage": false, "note": "الجهاز ما يحل المشكلة اللي قالها العميل.", "end": true, "say": ""}}}, {"persona": "reem", "name": "ريم", "profile": "أم لطفل 6 سنين عنده سكر نوع أول، وهي في الدوام وتبغى تتابعه", "need": "تتابع سكر ولدها من الدوام وتتنبه إذا نزل، بأقل وخز", "bestDevice": "CGM فيه مشاركة وتنبيهات (HiPPO H1 للأطفال 3–12 بإشراف)", "start": "c", "nodes": {"c": {"say": "السلام عليكم، أبغى جهاز سكر.", "prompt": "كيف تبدأ معه؟", "choices": [{"t": "وعليكم السلام، أبشر. كم ميزانيتك تقريبًا عشان أختصر عليك؟", "to": null, "pts": 0, "retry": true, "fb": "أبي أفهم أول قبل ما أشتري…"}, {"t": "وعليكم السلام، حياك الله. أبشر، الجهاز لك ولا لأحد من أهلك؟", "to": "q", "pts": 100, "retry": false}, {"t": "وعليكم السلام، الأجهزة كلها على الرف اللي وراك، شوف اللي يعجبك وأنا أشرحه لك.", "to": null, "pts": 0, "retry": true, "fb": "أبي أفهم أول قبل ما أشتري…"}, {"t": "وعليكم السلام، عندنا اليوم عرض على هذا الجهاز وعليه شرائط هدية، تبغاه؟", "to": null, "pts": 0, "retry": true, "fb": "أبي أفهم أول قبل ما أشتري…"}], "fb": "لحظة، مو أي جهاز… أبي شي يناسب ولدي.", "step": "👋 Connect"}, "q": {"say": "لولدي، عمره ست سنين وعنده سكر نوع أول. يقيس بالوخز وهو يكره الإبر.", "prompt": "وش تسأل الحين؟", "choices": [{"t": "مين يتابع قراءاته وقت المدرسة؟ وتحتاجين تعرفين سكره وأنتِ بعيدة؟", "to": "f", "pts": 100, "retry": false}, {"t": "تبغين جهاز بلون يحبه الأطفال؟", "to": null, "pts": 0, "retry": true, "fb": "مو هذا اللي يشغلني…"}, {"t": "تبغين علبة شرائط أكبر؟", "to": null, "pts": 0, "retry": true, "fb": "مو هذا اللي يشغلني…"}, {"t": "تبغين جهاز شاشته كبيرة؟", "to": null, "pts": 0, "retry": true, "fb": "مو هذا اللي يشغلني…"}], "fb": "مو هذا اللي يشغلني…", "step": "🔍 Question"}, "f": {"say": "أنا بالدوام طول اليوم، وأخاف ينزل سكره في المدرسة وما أدري. لو أشوف قراءاته من جوالي يكون أحسن شي.", "prompt": "أكّد احتياجها بجملة وحدة:", "choices": [{"t": "يعني ولدك بيقيس لحاله في المدرسة.", "to": null, "pts": 0, "retry": true, "fb": "لا، مو كذا…"}, {"t": "يعني تبغين جهاز وخز أسرع.", "to": null, "pts": 0, "retry": true, "fb": "لا، مو كذا…"}, {"t": "يعني تبغين أرخص جهاز.", "to": null, "pts": 0, "retry": true, "fb": "لا، مو كذا…"}, {"t": "يعني تبغين تتابعين سكر ولدك وأنتِ في الدوام، وتتنبهين إذا نزل، وبأقل وخز. صح؟", "to": "s", "pts": 100, "retry": false}], "fb": "لا، مو كذا…", "step": "✅ Confirm"}, "s": {"say": "إيه والله، هذا بالضبط.", "prompt": "وش ترشح، وكيف تقولها؟", "choices": [{"t": "مضخة إنسولين بتريحه من الإبر كلها.", "to": "s2", "pts": 0, "retry": false}, {"t": "HiPPO H1: حساس قطعة وحدة 14 يوم بدون شحن، يرسل القراءات كل 3 دقايق، وتتابعينه من جوالك مع تنبيهات، فتطمنين عليه وأنتِ بالدوام.", "to": "o", "pts": 100, "retry": false}, {"t": "TouchCare Nano CGM: قراءة كل دقيقتين وتنبيه قبل النزول، وتقدرين تشاركين قراءاته، فتتنبهين قبل ما يصير شي.", "to": "o", "pts": 100, "retry": false}, {"t": "Accu-Chek Instant: مؤشر ألوان ويسجل القراءات في تطبيق mySugr.", "to": "s2", "pts": 30, "retry": false}], "step": "💊 Suggest · FAB"}, "s2": {"say": "بس كذا لازم يوخز، وأنا ما أدري عن قراءاته وأنا بالدوام…", "prompt": "العميلة مترددة. وش تسوي؟", "choices": [{"t": "معك حق، الأنسب لك CGM مثل HiPPO H1: تتابعين قراءاته وتنبيهاته من جوالك وأنتِ بالدوام.", "to": "o", "pts": 50, "retry": false}, {"t": "هذا كافي، ولدك يقيس ويرسل لك صورة القراءة.", "to": "E5", "pts": 0, "retry": false}], "step": "💊 Suggest – the customer hesitates"}, "o": {"say": "طيب، بس كم يكلف؟ وكل كم يوم يتغير الحساس؟", "prompt": "كيف تردين؟", "choices": [{"t": "السعر عالي بس الكل ياخذه، لا تفكرين كثير.", "to": "E4", "pts": 0, "retry": false}, {"t": "سؤالك مهم. الحساس يتغير كل 14 يوم، فخليني أحسب لك التكلفة الشهرية بالضبط. وقابلها: تشوفين سكره وأنتِ بالدوام، وتتنبهين قبل ما يصير شي، وأقل وخز لولدك.", "to": "k", "pts": 100, "retry": false}, {"t": "ما أعرف التكلفة بالضبط، اسألي الشركة.", "to": "E4", "pts": 0, "retry": false}, {"t": "خذي جهاز وخز عادي أرخص لك.", "to": "E3", "pts": 0, "retry": false}], "step": "🛡️ Objection"}, "k": {"say": "تمام، أبيه. بس ما أعرف كيف أركّبه له.", "prompt": "كيف تقفل وتبدأ العلاقة؟", "choices": [{"t": "الطريقة في الكتيب، سهلة إن شاء الله.", "to": "E2", "pts": 0, "retry": false}, {"t": "نركّبه سوا الحين في المكان اللي توصي فيه الشركة، ونربط التطبيق في جوالك ونفعّل المشاركة والتنبيهات حسب خطة طبيبه، وأنتِ المسؤولة عن متابعته. وأتصل عليك بعد يومين.", "to": "E1", "pts": 100, "retry": false}], "step": "🤝 Close & Engage"}, "E1": {"title": "🏆 عميل راضٍ وعلاقة طويلة", "short": "best match + engage", "best": true, "engage": true, "end": true, "say": ""}, "E2": {"title": "🛒 تم البيع… بس بدون متابعة", "short": "sold, no engage", "best": true, "engage": false, "note": "الجهاز صح، بس العميل طلع بدون تجربة أو متابعة.", "end": true, "say": ""}, "E3": {"title": "💸 العميل أخذ الأرخص – والاحتياج ما اتحل", "short": "cheapest", "best": false, "engage": false, "note": "سلّمت عند أول اعتراض بدل ما تربط السعر باحتياجه.", "end": true, "say": ""}, "E4": {"title": "🚪 العميل طلع وما رجع", "short": "customer left", "best": false, "engage": false, "note": "الرد على الاعتراض ما أقنعه، أو فيه معلومة غلط.", "end": true, "say": ""}, "E5": {"title": "⚠️ جهاز مو مناسب لاحتياجه", "short": "wrong device", "best": false, "engage": false, "note": "الجهاز ما يحل المشكلة اللي قالها العميل.", "end": true, "say": ""}}}, {"persona": "abdullah", "name": "عبدالله", "profile": "عنده سكر نوع ثاني، يتعب في إدخال الشريحة وما يعرف يفسر القراءة", "need": "يدخل الشريحة بسهولة ويعرف على طول إذا القراءة في المعدل", "bestDevice": "Accu-Chek Instant", "start": "c", "nodes": {"c": {"say": "السلام عليكم، أبغى جهاز سكر.", "prompt": "كيف تبدأ معه؟", "choices": [{"t": "وعليكم السلام، أبشر. كم ميزانيتك تقريبًا عشان أختصر عليك؟", "to": null, "pts": 0, "retry": true, "fb": "أبي أفهم أول قبل ما أشتري…"}, {"t": "وعليكم السلام، حياك الله. أبشر، الجهاز لك ولا لأحد من أهلك؟", "to": "q", "pts": 100, "retry": false}, {"t": "وعليكم السلام، الأجهزة كلها على الرف اللي وراك، شوف اللي يعجبك وأنا أشرحه لك.", "to": null, "pts": 0, "retry": true, "fb": "أبي أفهم أول قبل ما أشتري…"}, {"t": "وعليكم السلام، عندنا اليوم عرض على هذا الجهاز وعليه شرائط هدية، تبغاه؟", "to": null, "pts": 0, "retry": true, "fb": "أبي أفهم أول قبل ما أشتري…"}], "fb": "أبي جهاز يناسبني، مو أي واحد…", "step": "👋 Connect"}, "q": {"say": "لي أنا، عندي سكر نوع ثاني. عندي جهاز قديم بس تعبت منه.", "prompt": "وش تسأل الحين؟", "choices": [{"t": "وش اللي متعبك في جهازك القديم؟ وكيف تقيس عادة؟", "to": "f", "pts": 100, "retry": false}, {"t": "تبغى جهاز ينطق النتيجة؟", "to": null, "pts": 0, "retry": true, "fb": "المشكلة مو هنا…"}, {"t": "كم مرة تقيس في اليوم؟", "to": null, "pts": 0, "retry": true, "fb": "المشكلة مو هنا…"}, {"t": "تبغى نفس ماركة جهازك القديم؟", "to": null, "pts": 0, "retry": true, "fb": "المشكلة مو هنا…"}], "fb": "المشكلة مو هنا…", "step": "🔍 Question"}, "f": {"say": "إدخال الشريحة يتعبني، يدي ترجف شوي، وبعد ما يطلع الرقم ما أعرف هو زين ولا لا.", "prompt": "أكّد احتياجه بجملة وحدة:", "choices": [{"t": "يعني تبغى جهاز يتصل بالجوال.", "to": null, "pts": 0, "retry": true, "fb": "لا، مشكلتي مو كذا…"}, {"t": "يعني تبغى جهاز يتكلم.", "to": null, "pts": 0, "retry": true, "fb": "لا، مشكلتي مو كذا…"}, {"t": "يعني تبغى أرخص جهاز.", "to": null, "pts": 0, "retry": true, "fb": "لا، مشكلتي مو كذا…"}, {"t": "يعني تبغى جهاز تدخل فيه الشريحة بسهولة، وتعرف على طول إذا القراءة في المعدل. صح؟", "to": "s", "pts": 100, "retry": false}], "fb": "لا، مشكلتي مو كذا…", "step": "✅ Confirm"}, "s": {"say": "إيه، بالضبط.", "prompt": "وش ترشح، وكيف تقولها؟", "choices": [{"t": "EASYMAX Voice: ينطق النتيجة بصوت واضح.", "to": "s2", "pts": 30, "retry": false}, {"t": "HiPPO H1: حساس يقيس بدون وخز.", "to": "s2", "pts": 0, "retry": false}, {"t": "OneTouch Select Plus Flex: مؤشر ألوان وبلوتوث مع التطبيق.", "to": "s2", "pts": 50, "retry": false}, {"t": "Accu-Chek Instant: مدخل يوجّه الشريحة لمكانها، ومؤشر ألوان جنب النتيجة، فتدخل الشريحة بسهولة وتعرف على طول إذا قراءتك في المعدل.", "to": "o", "pts": 100, "retry": false}], "step": "💊 Suggest · FAB"}, "s2": {"say": "بس أنا أشوف زين، مشكلتي في إدخال الشريحة…", "prompt": "العميل متردد. وش تسوي؟", "choices": [{"t": "معك حق، أجل الأنسب لك Accu-Chek Instant: مدخله يوجّه الشريحة لمكانها، ومؤشر الألوان يقولك القراءة زينة ولا لا.", "to": "o", "pts": 50, "retry": false}, {"t": "بتتعود على إدخال الشريحة مع الوقت.", "to": "E5", "pts": 0, "retry": false}], "step": "💊 Suggest – the customer hesitates"}, "o": {"say": "طيب بس جهازي القديم لسه يشتغل، ليش أدفع على جهاز جديد؟", "prompt": "كيف ترد؟", "choices": [{"t": "معك حق إنه يشتغل. بس أنت قلت إدخال الشريحة متعبك وما تعرف تفسر الرقم، وهذا يحل الاثنين. وخلني أوضح لك سعر شرائطه بعد.", "to": "k", "pts": 100, "retry": false}, {"t": "خلاص كمّل على جهازك القديم.", "to": "E3", "pts": 0, "retry": false}, {"t": "عليه عرض اليوم بس، الحق عليه.", "to": "E4", "pts": 0, "retry": false}, {"t": "جهازك القديم أكيد قراءته غلط.", "to": "E4", "pts": 0, "retry": false}], "step": "🛡️ Objection"}, "k": {"say": "طيب، آخذه. بس أنا متعود إن الأزرق يعني السكر نازل…", "prompt": "كيف تقفل وتبدأ العلاقة؟", "choices": [{"t": "عادي، بتتعود على الألوان.", "to": "E2", "pts": 0, "retry": false}, {"t": "مهم تنتبه: في هذا الجهاز الأزرق يعني فوق المعدل والأحمر تحت المعدل. نجرب قياس الحين سوا، وأتصل عليك بعد أسبوع أتطمن.", "to": "E1", "pts": 100, "retry": false}], "step": "🤝 Close & Engage"}, "E1": {"title": "🏆 عميل راضٍ وعلاقة طويلة", "short": "best match + engage", "best": true, "engage": true, "end": true, "say": ""}, "E2": {"title": "🛒 تم البيع… بس بدون متابعة", "short": "sold, no engage", "best": true, "engage": false, "note": "الجهاز صح، بس العميل طلع بدون تجربة أو متابعة.", "end": true, "say": ""}, "E3": {"title": "💸 العميل أخذ الأرخص – والاحتياج ما اتحل", "short": "cheapest", "best": false, "engage": false, "note": "سلّمت عند أول اعتراض بدل ما تربط السعر باحتياجه.", "end": true, "say": ""}, "E4": {"title": "🚪 العميل طلع وما رجع", "short": "customer left", "best": false, "engage": false, "note": "الرد على الاعتراض ما أقنعه، أو فيه معلومة غلط.", "end": true, "say": ""}, "E5": {"title": "⚠️ جهاز مو مناسب لاحتياجه", "short": "wrong device", "best": false, "engage": false, "note": "الجهاز ما يحل المشكلة اللي قالها العميل.", "end": true, "say": ""}}}, {"persona": "yazeed", "name": "يزيد", "profile": "طالب عنده سكر نوع أول على إبر، يبغى يسجل قراءاته في الجوال وبسعر معقول", "need": "يسجل قراءاته في الجوال تلقائيًا للدكتور، والسعر والشرائط معقولة", "bestDevice": "جهاز فيه تطبيق: OneTouch Select Plus Flex أو Accu-Chek Instant", "start": "c", "nodes": {"c": {"say": "السلام عليكم، أبغى جهاز سكر.", "prompt": "كيف تبدأ معه؟", "choices": [{"t": "وعليكم السلام، أبشر. كم ميزانيتك تقريبًا عشان أختصر عليك؟", "to": null, "pts": 0, "retry": true, "fb": "أبي أفهم أول قبل ما أشتري…"}, {"t": "وعليكم السلام، حياك الله. أبشر، الجهاز لك ولا لأحد من أهلك؟", "to": "q", "pts": 100, "retry": false}, {"t": "وعليكم السلام، الأجهزة كلها على الرف اللي وراك، شوف اللي يعجبك وأنا أشرحه لك.", "to": null, "pts": 0, "retry": true, "fb": "أبي أفهم أول قبل ما أشتري…"}, {"t": "وعليكم السلام، عندنا اليوم عرض على هذا الجهاز وعليه شرائط هدية، تبغاه؟", "to": null, "pts": 0, "retry": true, "fb": "أبي أفهم أول قبل ما أشتري…"}], "fb": "لحظة، أنا أعرف وش أبي تقريبًا، بس أبي رأيك.", "step": "👋 Connect"}, "q": {"say": "لي أنا، عندي سكر نوع أول وآخذ إبر. أقيس كثير في اليوم.", "prompt": "وش تسأل الحين؟", "choices": [{"t": "تبغى جهاز ينطق النتيجة؟", "to": null, "pts": 0, "retry": true, "fb": "لا، مو هذا…"}, {"t": "تبغى جهاز شاشته كبيرة؟", "to": null, "pts": 0, "retry": true, "fb": "لا، مو هذا…"}, {"t": "كيف تسجل قراءاتك الحين؟ والدكتور يطلب يشوفها؟", "to": "f", "pts": 100, "retry": false}, {"t": "تبغى مضخة بدل الإبر؟", "to": null, "pts": 0, "retry": true, "fb": "لا، مو هذا…"}], "fb": "لا، مو هذا…", "step": "🔍 Question"}, "f": {"say": "أسجلها في دفتر وأضيّعه، والدكتور كل زيارة يبي يشوفها. وأنا طالب، السعر يفرق معي.", "prompt": "أكّد احتياجه بجملة وحدة:", "choices": [{"t": "يعني ما تحتاج تسجل قراءاتك.", "to": null, "pts": 0, "retry": true, "fb": "لا، مو كذا…"}, {"t": "يعني تبغى CGM.", "to": null, "pts": 0, "retry": true, "fb": "لا، مو كذا…"}, {"t": "يعني تبغى أغلى جهاز عندنا.", "to": null, "pts": 0, "retry": true, "fb": "لا، مو كذا…"}, {"t": "يعني تبغى جهاز يسجل قراءاتك في جوالك تلقائيًا عشان توريها للدكتور، وسعره وسعر شرائطه معقول. صح؟", "to": "s", "pts": 100, "retry": false}], "fb": "لا، مو كذا…", "step": "✅ Confirm"}, "s": {"say": "إيه صح.", "prompt": "وش ترشح، وكيف تقولها؟", "choices": [{"t": "OneTouch Select Plus Flex: يرسل قراءاتك بالبلوتوث لتطبيق OneTouch Reveal، فسجلك يكون في جوالك جاهز للدكتور بدون دفتر.", "to": "o", "pts": 100, "retry": false}, {"t": "Accu-Chek Instant: يرسل قراءاتك لتطبيق mySugr، فسجلك في جوالك جاهز للدكتور.", "to": "o", "pts": 100, "retry": false}, {"t": "TouchCare Nano CGM: قراءة تلقائية كل دقيقتين بدون وخز.", "to": "s2", "pts": 30, "retry": false}, {"t": "EASYMAX Voice: ينطق النتيجة بصوت.", "to": "s2", "pts": 0, "retry": false}], "step": "💊 Suggest · FAB"}, "s2": {"say": "بس أنا أبي أسجل قراءاتي في الجوال، وبسعر معقول…", "prompt": "العميل متردد. وش تسوي؟", "choices": [{"t": "معك حق، أجل الأنسب لك OneTouch Select Plus Flex: يسجل قراءاتك في التطبيق، وسعره معقول.", "to": "o", "pts": 50, "retry": false}, {"t": "هذا أفضل لك، والتسجيل ما يهم كثير.", "to": "E5", "pts": 0, "retry": false}], "step": "💊 Suggest – the customer hesitates"}, "o": {"say": "كم سعر الشرائط؟ أنا أقيس أربع خمس مرات في اليوم.", "prompt": "كيف ترد؟", "choices": [{"t": "سؤال في محله لأنك بتشتريها على طول. خلني أقارن لك سعر شرائط الجهازين، وكل جهاز لازم يستخدم شرائطه هو بس، واختار اللي يناسب ميزانيتك.", "to": "k", "pts": 100, "retry": false}, {"t": "الشرائط كلها نفس السعر تقريبًا.", "to": "E4", "pts": 0, "retry": false}, {"t": "اسأل عن الشرائط بعدين لما تخلص.", "to": "E4", "pts": 0, "retry": false}, {"t": "خذ أرخص جهاز وخلاص.", "to": "E3", "pts": 0, "retry": false}], "step": "🛡️ Objection"}, "k": {"say": "تمام، أبي هذا. كيف أربطه بالجوال؟", "prompt": "كيف تقفل وتبدأ العلاقة؟", "choices": [{"t": "التطبيق تنزله من المتجر وتشوف الطريقة.", "to": "E2", "pts": 0, "retry": false}, {"t": "نربطه الحين سوا بالتطبيق ونجرب قياس، وأوريك كيف ترسل التقرير للدكتور. وإذا علّق معك شي كلمنا.", "to": "E1", "pts": 100, "retry": false}], "step": "🤝 Close & Engage"}, "E1": {"title": "🏆 عميل راضٍ وعلاقة طويلة", "short": "best match + engage", "best": true, "engage": true, "end": true, "say": ""}, "E2": {"title": "🛒 تم البيع… بس بدون متابعة", "short": "sold, no engage", "best": true, "engage": false, "note": "الجهاز صح، بس العميل طلع بدون تجربة أو متابعة.", "end": true, "say": ""}, "E3": {"title": "💸 العميل أخذ الأرخص – والاحتياج ما اتحل", "short": "cheapest", "best": false, "engage": false, "note": "سلّمت عند أول اعتراض بدل ما تربط السعر باحتياجه.", "end": true, "say": ""}, "E4": {"title": "🚪 العميل طلع وما رجع", "short": "customer left", "best": false, "engage": false, "note": "الرد على الاعتراض ما أقنعه، أو فيه معلومة غلط.", "end": true, "say": ""}, "E5": {"title": "⚠️ جهاز مو مناسب لاحتياجه", "short": "wrong device", "best": false, "engage": false, "note": "الجهاز ما يحل المشكلة اللي قالها العميل.", "end": true, "say": ""}}}, {"persona": "faisal", "name": "فيصل", "profile": "شاب عنده سكر نوع أول على إبر، يبغى مضخة إنسولين وما كلّم طبيبه", "need": "يبغى يخفف الإبر ويتحسن سكر الليل – المضخة قرار الفريق الطبي", "bestDevice": "يعرّفه بالخيارات (MiniMed 780G · TouchCare Nano) ويحوّله لطبيبه وفريق السكر", "start": "c", "nodes": {"c": {"say": "السلام عليكم، أبغى جهاز سكر.", "prompt": "كيف تبدأ معه؟", "choices": [{"t": "وعليكم السلام، أبشر. كم ميزانيتك تقريبًا عشان أختصر عليك؟", "to": null, "pts": 0, "retry": true, "fb": "أبي أفهم أول قبل ما أشتري…"}, {"t": "وعليكم السلام، حياك الله. أبشر، الجهاز لك ولا لأحد من أهلك؟", "to": "q", "pts": 100, "retry": false}, {"t": "وعليكم السلام، الأجهزة كلها على الرف اللي وراك، شوف اللي يعجبك وأنا أشرحه لك.", "to": null, "pts": 0, "retry": true, "fb": "أبي أفهم أول قبل ما أشتري…"}, {"t": "وعليكم السلام، عندنا اليوم عرض على هذا الجهاز وعليه شرائط هدية، تبغاه؟", "to": null, "pts": 0, "retry": true, "fb": "أبي أفهم أول قبل ما أشتري…"}], "fb": "أبي أفهم أول قبل ما أشتري…", "step": "👋 Connect"}, "q": {"say": "لي أنا، عندي سكر نوع أول. تعبت من الإبر، وسمعت عن جهاز يركبونه وهو يعطي الإنسولين.", "prompt": "وش تسأل الحين؟", "choices": [{"t": "كم ميزانيتك للمضخة؟", "to": null, "pts": 0, "retry": true, "fb": "لا، أنا أقصد الجهاز اللي يعطي الإنسولين…"}, {"t": "قصدك مضخة الإنسولين؟ تكلمت مع طبيبك أو فريق السكر عنها؟", "to": "f", "pts": 100, "retry": false}, {"t": "تبغى جهاز قياس أسرع؟", "to": null, "pts": 0, "retry": true, "fb": "لا، أنا أقصد الجهاز اللي يعطي الإنسولين…"}, {"t": "أكيد، تبغى CGM؟ هذا أحسن واحد.", "to": null, "pts": 0, "retry": true, "fb": "لا، أنا أقصد الجهاز اللي يعطي الإنسولين…"}], "fb": "لا، أنا أقصد الجهاز اللي يعطي الإنسولين…", "step": "🔍 Question"}, "f": {"say": "لا والله ما كلمت الدكتور. بس أبي أخف من الإبر، وأحس السكر عندي يتلخبط في الليل.", "prompt": "أكّد احتياجه بجملة وحدة:", "choices": [{"t": "يعني تبغى طريقة تخفف عنك الإبر وتساعد في سكر الليل، والمضخة ممكن تكون خيار لك، بس لسه ما ناقشتها مع فريقك الطبي. صح؟", "to": "s", "pts": 100, "retry": false}, {"t": "يعني تبغى توقف الإنسولين.", "to": null, "pts": 0, "retry": true, "fb": "مو بالضبط…"}, {"t": "يعني تبغى جهاز وخز جديد.", "to": null, "pts": 0, "retry": true, "fb": "مو بالضبط…"}, {"t": "يعني تبغى مضخة الحين على طول.", "to": null, "pts": 0, "retry": true, "fb": "مو بالضبط…"}], "fb": "مو بالضبط…", "step": "✅ Confirm"}, "s": {"say": "إيه صح.", "prompt": "وش الأنسب تسويه؟", "choices": [{"t": "خذ TouchCare Nano، أسهل لأنها بدون أنبوب.", "to": "s2", "pts": 30, "retry": false}, {"t": "أعرّفك على الخيارات: MiniMed 780G يعدّل الإنسولين كل 5 دقايق حسب الحساس حتى وأنت نايم، و TouchCare Nano مضخة لاصقة بدون أنبوب. بس اختيار المضخة وإعداداتها يكون مع طبيبك وفريق السكر، وإحنا معك بعدها.", "to": "o", "pts": 100, "retry": false}, {"t": "المضخات ما تنفع للنوع الأول.", "to": "s2", "pts": 0, "retry": false}, {"t": "خذ MiniMed 780G الحين وركّبها بنفسك.", "to": "s2", "pts": 0, "retry": false}], "step": "💊 Suggest · FAB"}, "s2": {"say": "بس يعني أركبها كذا بدون الدكتور؟ وش الإعدادات؟", "prompt": "العميل متردد. وش تسوي؟", "choices": [{"t": "معك حق، المضخة لازم تبدأ مع طبيبك وفريق السكر. خلني أعطيك المعلومات تناقشها معهم.", "to": "o", "pts": 50, "retry": false}, {"t": "عادي، الإعدادات سهلة، ركّبها بنفسك.", "to": "E5", "pts": 0, "retry": false}], "step": "💊 Suggest – the customer hesitates"}, "o": {"say": "طيب ليش ما تبيعني إياها على طول وأوفّر وقت؟", "prompt": "كيف ترد؟", "choices": [{"t": "خلاص خذها وجرّب، وإذا ما ناسبتك رجعها.", "to": "E3", "pts": 0, "retry": false}, {"t": "روح المستشفى، هذا مو شغلنا.", "to": "E4", "pts": 0, "retry": false}, {"t": "أفهمك، بس المضخة تحتاج تدريب وإعدادات من فريقك الطبي، والجرعات تتحدد معهم. هذا لسلامتك، وأقدر أساعدك تجهز أسئلتك لموعدك.", "to": "k", "pts": 100, "retry": false}, {"t": "المضخة تسوي كل شي لحالها، ما تحتاج دكتور.", "to": "E4", "pts": 0, "retry": false}], "step": "🛡️ Objection"}, "k": {"say": "تمام، أقنعتني. وش أسوي الحين؟", "prompt": "كيف تقفل وتبدأ العلاقة؟", "choices": [{"t": "تمام، الله يوفقك.", "to": "E2", "pts": 0, "retry": false}, {"t": "احجز موعد مع طبيبك، وخذ معك هذي المعلومات وسجل قراءاتك. وإذا قرر الفريق المضخة، ارجع لنا نساعدك في التركيب والمستلزمات، وأتصل عليك بعد الموعد.", "to": "E1", "pts": 100, "retry": false}], "step": "🤝 Close & Engage"}, "E1": {"title": "🏆 تحويل صح وعلاقة طويلة", "short": "best match + engage", "best": true, "engage": true, "end": true, "say": ""}, "E2": {"title": "🛒 تم البيع… بس بدون متابعة", "short": "sold, no engage", "best": true, "engage": false, "note": "الجهاز صح، بس العميل طلع بدون تجربة أو متابعة.", "end": true, "say": ""}, "E3": {"title": "⚠️ قرار غير آمن – مضخة بدون الفريق الطبي", "short": "cheapest", "best": false, "engage": false, "note": "المضخة تبدأ مع الطبيب وفريق السكر.", "end": true, "say": ""}, "E4": {"title": "🚪 العميل طلع وما رجع", "short": "customer left", "best": false, "engage": false, "note": "الرد على الاعتراض ما أقنعه، أو فيه معلومة غلط.", "end": true, "say": ""}, "E5": {"title": "⚠️ قرار غير آمن – مضخة بدون الفريق الطبي", "short": "wrong device", "best": false, "engage": false, "note": "المضخة تبدأ مع الطبيب وفريق السكر.", "end": true, "say": ""}}}]}, "opts": {}, "correct": "", "diff": 1, "explanation": "", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "persona": "", "id": "CD-01", "order": 1}, {"activity": "radar", "kind": "question", "round": "Blood Pressure", "title": "Four users", "customer": "", "reply": "", "stem": "أيّ جهاز ضغط يحفظ قراءات 4 مستخدمين وفيه خاصية Scan & Save؟", "screen": {"time": 45}, "opts": {"A": {"t": "Microlife B2 Basic", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/e/l/el-df-024.png"}, "B": {"t": "Beurer BM 27", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/b/e/beurer_bm27_upper_arm_blood_pressure_monitor.jpg"}, "C": {"t": "Granzia Astro Pro", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/g/r/granzia_astro_blood_pressure_monitor_3_.png"}}, "correct": "B", "diff": 1, "explanation": "Beurer BM 27: 4 users × 30 memories, morning/evening averages, Scan & Save.", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "time": 45, "id": "DR-01", "order": 1}, {"activity": "radar", "kind": "question", "round": "Blood Pressure", "title": "500 readings", "customer": "", "reply": "", "stem": "أيّ جهاز ضغط للذراع يحفظ حتى 500 قراءة موزعة على مستخدمَين اثنين؟", "screen": {"time": 45}, "opts": {"A": {"t": "Granzia Astro Pro", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/g/r/granzia_astro_blood_pressure_monitor_3_.png"}, "B": {"t": "Beurer BM 27", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/b/e/beurer_bm27_upper_arm_blood_pressure_monitor.jpg"}, "C": {"t": "Microlife B2 Basic", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/e/l/el-df-024.png"}}, "correct": "A", "diff": 1, "explanation": "Granzia Astro Pro: up to 500 readings in total, shared between 2 users (not 500 each), plus the average of the last 3. Beurer BM 27 = 4 users × 30; Microlife B2 Basic = last 30 readings.", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "time": 45, "id": "DR-02", "order": 2}, {"activity": "radar", "kind": "question", "round": "Blood Pressure", "title": "Movement Detection", "customer": "", "reply": "", "stem": "أيّ جهاز ضغط للمعصم فيه خاصية Movement Detection؟", "screen": {"time": 45}, "opts": {"A": {"t": "Rossmax S150", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/i/m/image23.jpg"}, "B": {"t": "Microlife B2 Basic", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/e/l/el-df-024.png"}, "C": {"t": "Beurer BM 27", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/b/e/beurer_bm27_upper_arm_blood_pressure_monitor.jpg"}}, "correct": "A", "diff": 1, "explanation": "Rossmax S150 Smart Wrist: Smart Sense + Movement Detection.", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "time": 45, "id": "DR-03", "order": 3}, {"activity": "radar", "kind": "question", "round": "Blood Pressure", "title": "Validated for pregnancy", "customer": "", "reply": "", "stem": "حامل تبغى جهاز ضغط معتمد لحالتها. أي جهاز؟", "screen": {"time": 45}, "opts": {"A": {"t": "Microlife B2 Basic", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/e/l/el-df-024.png"}, "B": {"t": "Beurer BM 27", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/b/e/beurer_bm27_upper_arm_blood_pressure_monitor.jpg"}, "C": {"t": "Granzia Astro Pro", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/g/r/granzia_astro_blood_pressure_monitor_3_.png"}, "D": {"t": "Rossmax S150", "img": "https://imagenew.unitedpharmacy.sa/live/media/catalog/product/i/m/image23.jpg"}}, "correct": "A", "diff": 1, "explanation": "Microlife B2 Basic is clinically validated by the manufacturer for groups including pregnancy and pre-eclampsia. For a pregnant woman, confirm the device is validated for that group.", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "persona": "", "time": 45, "id": "DR-04", "order": 4}, {"activity": "radar", "kind": "question", "round": "Blood Pressure", "title": "Indicator · IHB", "customer": "", "reply": "", "stem": "ظهر رمز القلب (IHB) على شاشة Microlife B2 Basic. معناه؟", "screen": {"time": 45}, "opts": {"A": {"t": "العميل عنده مرض قلب أكيد", "img": ""}, "B": {"t": "الجهاز لاحظ نبض ممكن يكون غير منتظم وقت القياس – مو تشخيص", "img": ""}, "C": {"t": "البطارية ضعيفة", "img": ""}, "D": {"t": "الكفّة ملبوسة غلط", "img": ""}}, "correct": "B", "diff": 1, "explanation": "IHB shows a possible irregular pulse during measurement – not a diagnosis. If it appears repeatedly, the customer should see the doctor.", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "persona": "", "time": 45, "id": "DR-05", "order": 5}, {"activity": "radar", "kind": "question", "round": "Blood Pressure", "title": "Reading the numbers", "customer": "", "reply": "", "stem": "قراءة 145/75. تصنيفها حسب AHA/ACC؟", "screen": {"time": 45}, "opts": {"A": {"t": "طبيعي", "img": ""}, "B": {"t": "مرتفع (Elevated)", "img": ""}, "C": {"t": "المرحلة الأولى", "img": ""}, "D": {"t": "المرحلة الثانية", "img": ""}}, "correct": "D", "diff": 2, "explanation": "If the two numbers fall into different categories, use the higher one: 145 systolic = Stage 2 (≥140). One reading alone does not diagnose hypertension.", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "persona": "", "time": 45, "id": "DR-06", "order": 6}, {"activity": "radar", "kind": "question", "round": "Blood Pressure", "title": "Very high – no symptoms", "customer": "", "reply": "", "stem": "قراءة 185/122 والعميل ما عنده أي أعراض. وش تقول له؟", "screen": {"time": 45}, "opts": {"A": {"t": "ياخذ حبة زيادة من دوائه", "img": ""}, "B": {"t": "ينتظر دقيقة ويعيد القياس، وإذا لسه عالي جدًا يتواصل مع مقدم الرعاية فورًا", "img": ""}, "C": {"t": "يتصل بالإسعاف على طول", "img": ""}, "D": {"t": "عادي، يعيد القياس بكرة", "img": ""}}, "correct": "B", "diff": 2, "explanation": "Above 180/120 without symptoms: wait one minute and re-measure; if still very high, contact the healthcare provider immediately. Never advise changing doses.", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "persona": "", "time": 45, "id": "DR-07", "order": 7}, {"activity": "radar", "kind": "question", "round": "Blood Pressure", "title": "Very high – with symptoms", "customer": "", "reply": "", "stem": "قراءة 190/125 ومعها ألم في الصدر وزغللة. التصرف؟", "screen": {"time": 45}, "opts": {"A": {"t": "يعيد القياس بعد ساعة", "img": ""}, "B": {"t": "ياخذ حبة زيادة", "img": ""}, "C": {"t": "يتصل بالإسعاف على طول", "img": ""}, "D": {"t": "يرتاح ويشرب موية", "img": ""}}, "correct": "C", "diff": 2, "explanation": "Above 180/120 WITH symptoms (chest pain, shortness of breath, weakness, vision changes, difficulty speaking) → call an ambulance.", "fab": {}, "refer": "", "badge": "safety", "cards": [], "tip": [], "persona": "", "time": 45, "id": "DR-08", "order": 8}, {"activity": "radar", "kind": "question", "round": "Blood Pressure", "title": "Cuff size", "customer": "", "reply": "", "stem": "الكفّة أصغر من مقاس ذراع العميل. وش ممكن يصير؟", "screen": {"time": 45}, "opts": {"A": {"t": "القراءة تطلع أعلى من الحقيقة", "img": ""}, "B": {"t": "القراءة تطلع أقل من الحقيقة", "img": ""}, "C": {"t": "ما يفرق", "img": ""}, "D": {"t": "الجهاز ما يشتغل أبدًا", "img": ""}}, "correct": "A", "diff": 1, "explanation": "A cuff that is too small may raise the reading; too large may lower it. Measure the mid-upper-arm circumference and compare with the range on the cuff.", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "persona": "", "time": 45, "id": "DR-09", "order": 9}, {"activity": "radar", "kind": "question", "round": "Blood Pressure", "title": "Before measuring", "customer": "", "reply": "", "stem": "قبل قياس الضغط، كم دقيقة يتجنب القهوة والتدخين والمجهود؟", "screen": {"time": 45}, "opts": {"A": {"t": "5 دقائق", "img": ""}, "B": {"t": "10 دقائق", "img": ""}, "C": {"t": "30 دقيقة", "img": ""}, "D": {"t": "ساعتان", "img": ""}}, "correct": "C", "diff": 1, "explanation": "Plus 5 minutes of rest, back supported, feet flat, arm at heart level, no talking.", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "time": 45, "id": "DR-10", "order": 10}, {"activity": "radar", "kind": "question", "round": "Blood Pressure", "title": "Correct use", "customer": "", "reply": "", "stem": "عميل يقيس ضغطه ورجوله متقاطعة وهو يتكلم بالجوال. وش تنصحه؟", "screen": {"time": 45}, "opts": {"A": {"t": "عادي، المهم يكرر القياس", "img": ""}, "B": {"t": "يجلس ورجوله على الأرض بدون تقاطع، ويثبت بدون كلام ولا جوال لين يخلص القياس", "img": ""}, "C": {"t": "يقيس وهو واقف", "img": ""}, "D": {"t": "يقيس من المعصم بدالها", "img": ""}}, "correct": "B", "diff": 1, "explanation": "Measure correctly: back supported, feet flat, legs uncrossed, arm supported at heart level, stay still and silent until the device finishes.", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "persona": "", "time": 45, "id": "DR-11", "order": 11}, {"activity": "radar", "kind": "question", "round": "Diabetes", "title": "Indicator · Accu-Chek Instant", "customer": "", "reply": "", "stem": "في جهاز Accu-Chek Instant، اللون الأزرق جنب النتيجة يعني:", "screen": {"time": 45}, "opts": {"A": {"t": "تحت المعدل", "img": ""}, "B": {"t": "داخل المعدل", "img": ""}, "C": {"t": "فوق المعدل", "img": ""}, "D": {"t": "خطأ في الشريحة", "img": ""}}, "correct": "C", "diff": 1, "explanation": "Accu-Chek Instant: blue = above · green = within · red = below range.", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "persona": "", "time": 45, "id": "DR-12", "order": 12}, {"activity": "radar", "kind": "question", "round": "Diabetes", "title": "Indicator · OneTouch ColourSure", "customer": "", "reply": "", "stem": "في جهاز OneTouch Select Plus Flex، السهم على اللون الأحمر يعني:", "screen": {"time": 45}, "opts": {"A": {"t": "تحت المعدل", "img": ""}, "B": {"t": "داخل المعدل", "img": ""}, "C": {"t": "فوق المعدل", "img": ""}, "D": {"t": "الجهاز يحتاج معايرة", "img": ""}}, "correct": "C", "diff": 2, "explanation": "ColourSure: blue = below · green = within · red = above. Red and blue are opposite to Accu-Chek Instant – explain this when a customer switches meters.", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "persona": "", "time": 45, "id": "DR-13", "order": 13}, {"activity": "radar", "kind": "question", "round": "Diabetes", "title": "CGM trend arrow", "customer": "", "reply": "", "stem": "سهم الـ CGM ↓ جنب القراءة معناه:", "screen": {"time": 45}, "opts": {"A": {"t": "السكر ثابت", "img": ""}, "B": {"t": "السكر يرتفع", "img": ""}, "C": {"t": "السكر ينزل", "img": ""}, "D": {"t": "الحساس فاصل", "img": ""}}, "correct": "C", "diff": 1, "explanation": "Besides the number, a CGM shows trend arrows: → stable · ↑ rising · ↓ falling. Trends help the patient and physician see the effect of meals, activity and medication.", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "persona": "", "time": 45, "id": "DR-14", "order": 14}, {"activity": "radar", "kind": "question", "round": "Diabetes", "title": "Where does a CGM measure?", "customer": "", "reply": "", "stem": "جهاز الـ CGM يقيس الجلوكوز في:", "screen": {"time": 45}, "opts": {"A": {"t": "الدم الشعيري", "img": ""}, "B": {"t": "السائل بين الخلايا (Interstitial fluid)", "img": ""}, "C": {"t": "اللعاب", "img": ""}, "D": {"t": "البول", "img": ""}}, "correct": "B", "diff": 1, "explanation": "That is why CGM can lag behind a fingerstick when glucose changes fast.", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "time": 45, "id": "DR-15", "order": 15}, {"activity": "radar", "kind": "question", "round": "Diabetes", "title": "Predictive alert", "customer": "", "reply": "", "stem": "تنبيه «Predictive Alert» في TouchCare Nano CGM معناه:", "screen": {"time": 45}, "opts": {"A": {"t": "السكر وصل الحد الحين", "img": ""}, "B": {"t": "السكر متوقع يوصل للحد إذا استمر بنفس الاتجاه، بحد أقصى 30 دقيقة قبلها", "img": ""}, "C": {"t": "البطارية تخلص بعد 30 دقيقة", "img": ""}, "D": {"t": "الحساس يحتاج تغيير", "img": ""}}, "correct": "B", "diff": 2, "explanation": "Predictive Alerts warn that glucose is expected to reach the high or low limit if it keeps changing in the same direction – up to 30 minutes in advance, depending on settings.", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "persona": "", "time": 45, "id": "DR-16", "order": 16}, {"activity": "radar", "kind": "question", "round": "Diabetes", "title": "Strip problem", "customer": "", "reply": "", "stem": "عميل يقول الجهاز يطلع خطأ أو قراءة غريبة. أول شي تتأكد منه؟", "screen": {"time": 45}, "opts": {"A": {"t": "إن الشريحة متوافقة مع جهازه وغير منتهية", "img": ""}, "B": {"t": "إنه يغير الجهاز", "img": ""}, "C": {"t": "إنه يزيد جرعة الإنسولين", "img": ""}, "D": {"t": "إنه يقيس من نفس النقطة مرتين", "img": ""}}, "correct": "A", "diff": 1, "explanation": "Each meter must be used only with its own compatible strips, and expired strips can give wrong results.", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "persona": "", "time": 45, "id": "DR-17", "order": 17}, {"activity": "radar", "kind": "question", "round": "Diabetes", "title": "Pump alarm", "customer": "", "reply": "", "stem": "مضخة الإنسولين طلعت إنذار انسداد والسكر يرتفع. التصرف الصح؟", "screen": {"time": 45}, "opts": {"A": {"t": "يتجاهل الإنذار", "img": ""}, "B": {"t": "يتبع تعليمات الإنذار وخطة الطوارئ من فريقه الطبي، ويقيس السكر، ويتواصل مع الفريق", "img": ""}, "C": {"t": "يزيد الجرعة الأساسية للضعف", "img": ""}, "D": {"t": "يفك المضخة ويكمل يومه", "img": ""}}, "correct": "B", "diff": 2, "explanation": "Interrupted delivery can quickly raise glucose, because the pump uses rapid-acting insulin only. Follow the alarm guidance and the care team's backup plan.", "fab": {}, "refer": "", "badge": "safety", "cards": [], "tip": [], "persona": "", "time": 45, "id": "DR-18", "order": 18}, {"activity": "radar", "kind": "question", "round": "Respiratory", "title": "Ramp", "customer": "", "reply": "", "stem": "ما وظيفة خاصية الـ Ramp في جهاز الـ CPAP؟", "screen": {"time": 45}, "opts": {"A": {"t": "ترفع الضغط إلى أقصى حد", "img": ""}, "B": {"t": "تبدأ بضغط منخفض وتزيده تدريجيًا حتى ينام المريض", "img": ""}, "C": {"t": "تُطفئ جهاز الترطيب", "img": ""}, "D": {"t": "تقيس نسبة الـ SpO₂", "img": ""}}, "correct": "B", "diff": 1, "explanation": "Ramp starts at a lower pressure and rises gradually to the set level, helping the patient adapt at the start of sleep (adjustable 0–45 min on YH-825).", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "time": 45, "id": "DR-19", "order": 19}, {"activity": "radar", "kind": "question", "round": "Respiratory", "title": "Leak reminder · YH-550", "customer": "", "reply": "", "stem": "جهاز YH-550 طلّع تنبيه صوتي لتسريب الهوا. وش يسوي المريض؟", "screen": {"time": 45}, "opts": {"A": {"t": "يرفع الضغط", "img": ""}, "B": {"t": "يراجع الماسك والوصلات", "img": ""}, "C": {"t": "يقفل التنبيه", "img": ""}, "D": {"t": "يطفي المرطّب", "img": ""}}, "correct": "B", "diff": 1, "explanation": "The Sound Reminder for abnormal air leak prompts the patient to check the mask and connections. Pressure is set by the physician.", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "persona": "", "time": 45, "id": "DR-20", "order": 20}, {"activity": "radar", "kind": "question", "round": "Respiratory", "title": "Filter reminder · YH-550", "customer": "", "reply": "", "stem": "ظهر «Filter Reminder» على جهاز الـ CPAP. معناه؟", "screen": {"time": 45}, "opts": {"A": {"t": "الجهاز خربان", "img": ""}, "B": {"t": "يراجع فلتر الهوا ويبدّله", "img": ""}, "C": {"t": "يغيّر الماسك", "img": ""}, "D": {"t": "يزيد الماء في المرطّب", "img": ""}}, "correct": "B", "diff": 1, "explanation": "YH-550 has a Filter Reminder to check and replace the air filter.", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "persona": "", "time": 45, "id": "DR-21", "order": 21}, {"activity": "radar", "kind": "question", "round": "Respiratory", "title": "Warm-up · 8F-5A", "customer": "", "reply": "", "stem": "أول ما يشغّل Yuwell 8F-5A، وش تقول له عن التهيئة؟", "screen": {"time": 45}, "opts": {"A": {"t": "ما يستخدمه إلا بعد ساعتين", "img": ""}, "B": {"t": "ياخذ حوالي نص ساعة لين يستقر، ويقدر يستخدمه خلالها حسب الكتيب", "img": ""}, "C": {"t": "يشتغل بأقصى قوة أول 10 دقايق", "img": ""}, "D": {"t": "ما يحتاج أي تهيئة", "img": ""}}, "correct": "B", "diff": 1, "explanation": "8F-5A needs about 30 minutes warm-up to reach the most stable operation, but can be used during warm-up (per the manual).", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "persona": "", "time": 45, "id": "DR-22", "order": 22}, {"activity": "radar", "kind": "question", "round": "Respiratory", "title": "Alarm · 8F-5A", "customer": "", "reply": "", "stem": "جهاز 8F-5A طلّع إنذار انخفاض تركيز الأكسجين. وش أول شي؟", "screen": {"time": 45}, "opts": {"A": {"t": "يرفع التدفق لخمسة", "img": ""}, "B": {"t": "يتجاهله", "img": ""}, "C": {"t": "يراجع الخرطوم والفلاتر ومكان الجهاز ونوع الإنذار في الكتيب، ويتواصل إذا استمر – بدون ما يغيّر التدفق", "img": ""}, "D": {"t": "يغطّي الجهاز", "img": ""}}, "correct": "C", "diff": 2, "explanation": "8F-5A has audible and visual alarms (power failure, low oxygen concentration, pressure, compressor). Check tubing, filters and ventilation; flow stays as prescribed.", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "persona": "", "time": 45, "id": "DR-23", "order": 23}, {"activity": "radar", "kind": "question", "round": "Respiratory", "title": "Oxygen safety", "customer": "", "reply": "", "stem": "أي جملة صح عن الأكسجين؟", "screen": {"time": 45}, "opts": {"A": {"t": "الأكسجين يحترق فلا تشغله", "img": ""}, "B": {"t": "الأكسجين ما يحترق، بس يخلي النار تشتعل أسرع وأقوى", "img": ""}, "C": {"t": "التدخين جنبه عادي إذا التدفق قليل", "img": ""}, "D": {"t": "البخور جنبه ما يضر", "img": ""}}, "correct": "B", "diff": 1, "explanation": "Oxygen supports combustion: no smoking near the device or the patient; away from flames and heat (candles, incense, gas stoves).", "fab": {}, "refer": "", "badge": "safety", "cards": [], "tip": [], "persona": "", "time": 45, "id": "DR-24", "order": 24}, {"activity": "radar", "kind": "question", "round": "Respiratory", "title": "Nebuliser · particle size", "customer": "", "reply": "", "stem": "جزيئات الرذاذ الأكبر من 5 ميكرون تترسّب وين؟", "screen": {"time": 45}, "opts": {"A": {"t": "في الرئة", "img": ""}, "B": {"t": "في الأنف والحلق (المجاري العليا)", "img": ""}, "C": {"t": "في الدم", "img": ""}, "D": {"t": "ما تترسّب", "img": ""}}, "correct": "B", "diff": 2, "explanation": "> 5 µm → upper airways (nose and throat); 0.5–5 µm → lower airways and lungs – important in asthma and COPD.", "fab": {}, "refer": "", "badge": "", "cards": [], "tip": [], "persona": "", "time": 45, "id": "DR-25", "order": 25}], "personas": {"abu_saad": {"ar": "أبو سعد", "en": "Abu Saad", "age": 40, "gender": "m", "look": {"skin": "#C68E62", "head": "ghutra_red", "beard": "short", "glasses": false, "shirt": "#FFFFFF"}}, "faisal": {"ar": "فيصل", "en": "Faisal", "age": 25, "gender": "m", "look": {"skin": "#B9825A", "head": "none", "beard": "short", "glasses": false, "shirt": "#188CCD"}}, "yazeed": {"ar": "يزيد", "en": "Yazeed", "age": 22, "gender": "m", "look": {"skin": "#C99267", "head": "none", "beard": "none", "glasses": true, "shirt": "#F8991D"}}, "abu_khalid": {"ar": "أبو خالد", "en": "Abu Khalid", "age": 72, "gender": "m", "look": {"skin": "#B88160", "head": "ghutra_white", "beard": "white", "glasses": true, "shirt": "#FFFFFF"}}, "khalid": {"ar": "خالد", "en": "Khalid", "age": 38, "gender": "m", "look": {"skin": "#B47A52", "head": "ghutra_red", "beard": "full", "glasses": false, "shirt": "#FFFFFF"}}, "abu_nasser": {"ar": "أبو ناصر", "en": "Abu Nasser", "age": 68, "gender": "m", "look": {"skin": "#A87250", "head": "ghutra_white", "beard": "white", "glasses": false, "shirt": "#E9E4D8"}}, "majed": {"ar": "ماجد", "en": "Majed", "age": 50, "gender": "m", "look": {"skin": "#B37B55", "head": "ghutra_red", "beard": "short", "glasses": true, "shirt": "#FFFFFF"}}, "salman": {"ar": "سلمان", "en": "Salman", "age": 48, "gender": "m", "look": {"skin": "#A9734D", "head": "none", "beard": "full", "glasses": false, "shirt": "#223974"}}, "abdullah": {"ar": "عبدالله", "en": "Abdullah", "age": 55, "gender": "m", "look": {"skin": "#BC8459", "head": "ghutra_white", "beard": "short", "glasses": false, "shirt": "#FFFFFF"}}, "noura": {"ar": "نورة", "en": "Noura", "age": 30, "gender": "f", "look": {"skin": "#D29C74", "head": "hijab", "hijab": "#7A4E8C", "glasses": false, "shirt": "#7A4E8C"}}, "umm_fahad": {"ar": "أم فهد", "en": "Umm Fahad", "age": 60, "gender": "f", "look": {"skin": "#C18A63", "head": "hijab", "hijab": "#1E1E2A", "glasses": true, "shirt": "#1E1E2A"}}, "hafsa": {"ar": "حفصة", "en": "Hafsa", "age": 45, "gender": "f", "look": {"skin": "#C58F66", "head": "hijab", "hijab": "#00A99B", "glasses": false, "shirt": "#00A99B"}}, "reem": {"ar": "ريم", "en": "Reem", "age": 33, "gender": "f", "look": {"skin": "#CF9A70", "head": "hijab", "hijab": "#E8532F", "glasses": false, "shirt": "#E8532F"}}, "umm_yousef": {"ar": "أم يوسف", "en": "Umm Yousef", "age": 35, "gender": "f", "look": {"skin": "#C7916A", "head": "hijab", "hijab": "#188CCD", "glasses": false, "shirt": "#188CCD"}}, "lama": {"ar": "لمى", "en": "Lama", "age": 27, "gender": "f", "look": {"skin": "#D6A27A", "head": "hijab", "hijab": "#F8991D", "glasses": false, "shirt": "#F8991D"}}}};
+</script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const params = new URLSearchParams(location.search);
+if (window.MD_CONFIG) Object.assign(CONFIG, window.MD_CONFIG);
+const DEMO = (!CONFIG.API_URL && !Object.keys(CONFIG.BACKENDS || {}).length) || params.get('demo') === '1';
+const apiUrl = id => { const B = CONFIG.BACKENDS || {}, k = String(id || '').split('-')[0].toUpperCase(); return B[k] || CONFIG.API_URL || Object.values(B)[0]; };
+const JOURNEY = [
+  ['RESPIRATORY', 'Feature Map', 'maze'], ['DIABETES', 'Counter Detective', 'detective'], ['BP + REVIEW', 'Device Radar', 'radar']
+];
+function readDemo() { try { return JSON.parse(localStorage.getItem('mdgd_demo_v1')); } catch (e) { return null; } }
+let ENG = null;
+if (DEMO) {
+  const DB = {
+    lock: f => f(), config: () => ({}), teams: () => SEED.teams, presets: () => SEED.presets, activities: () => SEED.activities, items: () => SEED.items,
+    getState: id => { const D = readDemo(); return D && D.states[id] ? D.states[id] : null; },
+    getPlayers: id => { const D = readDemo(); return D ? (D.players[id] || []) : []; },
+    getAwards: id => { const D = readDemo(); return D ? (D.awards[id] || []) : []; },
+    getToken: () => null
+  };
+  ENG = makeEngine(DB);
+}
+async function api(p) {
+  if (DEMO) { try { return Object.assign({ ok: true }, ENG.handle(p)); } catch (e) { throw new Error(e.message); } }
+  const r = await fetch(apiUrl(p.runId) + '?' + new URLSearchParams(Object.assign({}, p, { _: Date.now() })));
+  const j = await r.json(); if (!j.ok) throw new Error(j.error); return j;
+}
+function askCode(err) {
+  $('#app').innerHTML = `<div class="join">${DEMO ? '<div class="demo">Demo: shows the demo session played on the game pages in this browser.</div>' : ''}<div class="title"><small>MEDICAL DEVICES · SYNC SESSION</small>Leaderboard</div>
+    <form id="f"><input id="c" placeholder="MD-001" aria-label="Session code" autocomplete="off" required><button class="go">Show standings</button></form>${err ? `<p style="color:#ff8a7a;font-weight:700">${esc(err)}</p>` : ''}</div>`;
+  $('#f').onsubmit = e => { e.preventDefault(); const c = $('#c').value.trim().toUpperCase(); if (c) location.search = '?run=' + encodeURIComponent(c) + (params.get('demo') === '1' ? '&demo=1' : ''); };
+}
+let prevRank = {}, prevScore = {}, lbv = '';
+function countUp(el, to) {
+  const from = Number(el.dataset.v || 0); el.dataset.v = to; if (from === to) { el.textContent = to; return; }
+  const t0 = performance.now(), d = 900; const st = t => { const k = Math.min(1, (t - t0) / d); el.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(st); }; requestAnimationFrame(st);
+}
+function shell(id) {
+  $('#app').innerHTML = `${DEMO ? '<div class="demo">Demo mode – reading the demo session from this browser.</div>' : ''}
+  <div class="top"><img id="logo" alt="" hidden><div class="title"><small>MEDICAL DEVICES · SYNC SESSION</small>Team Standings</div><div class="sp"></div><span class="chip">Session <span class="code">${esc(id)}</span></span><button class="fs" id="snd" title="Sound on / off">🔊</button><button class="fs" id="fs">⛶ Full screen</button></div>
+  <div class="journey" id="journey"></div>
+  <div class="grid"><div class="panel"><div class="final">🏆 FINAL STANDINGS 🏆</div><div class="podium" id="podium"></div><div class="rows" id="rows"></div></div>
+  <div class="side"><div class="panel"><h2>⭐ MVPs</h2><div id="mvp"></div></div><div class="panel"><h2>🎖️ Badges</h2><div id="badges"></div></div><div class="panel"><h2>➕ Latest team awards</h2><div class="feed" id="feed"></div></div></div></div>`;
+  const l = $('#logo'); l.onload = () => l.hidden = false; if (CONFIG.LOGO) l.src = CONFIG.LOGO;
+  $('#fs').onclick = () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch (e) {} };
+  { const sb = $('#snd'); if (sb) sb.onclick = () => { SND_ON = !SND_ON; sb.textContent = SND_ON ? '🔊' : '🔇'; if (SND_ON) snd('tick'); }; }
+}
+let SND_ON = true, AC = null, LEADER = '';
+function snd(kind) {
+  if (!SND_ON) return; try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume();
+    const notes = kind === 'lead' ? [[523, 0], [659, .12], [784, .24], [1047, .4], [784, .62], [1047, .74]] : [[784, 0], [1047, .1]];
+    notes.forEach(([f, t]) => { const o = AC.createOscillator(), g = AC.createGain(), t0 = AC.currentTime + t; o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(.16, t0 + .02); g.gain.exponentialRampToValueAtTime(.0001, t0 + .3); o.connect(g).connect(AC.destination); o.start(t0); o.stop(t0 + .35); });
+  } catch (e) {}
+}
+function render(b) {
+  const lead = b.teams[0] && b.teams[0].score > 0 ? b.teams[0].team : ''; if (LEADER && lead && lead !== LEADER) snd('lead'); else if (LEADER) snd('tick'); LEADER = lead || LEADER;
+  document.body.classList.toggle('ended', b.phase === 'ended');
+  const played = new Set(b.played || []); if (b.sprint) played.add('sprint'); if (b.flip) played.add('flip');
+  $('#journey').innerHTML = JOURNEY.map(([st, t, k], i) => `<div class="st ${played.has(k) ? 'done' : ''} ${b.activity === k && b.phase !== 'ended' ? 'now' : ''}"><b>${i + 1} · ${st}</b><span>${esc(t)}</span></div>`).join('');
+  const T = b.teams, top = T.slice(0, 3), order = [top[1], top[0], top[2]], cls = ['p2', 'p1', 'p3'];
+  const pod = $('#podium');
+  if (!pod.children.length) pod.innerHTML = order.map((t, i) => `<div class="pod ${cls[i]}"><div class="medal">${[2, 1, 3][i]}</div><div class="name"><i></i><span></span></div><div class="pts"><span>0</span><small>points</small></div><div class="block"></div></div>`).join('');
+  order.forEach((t, i) => {
+    const el = pod.children[i]; if (!t) { el.style.visibility = 'hidden'; return; } el.style.visibility = '';
+    el.style.setProperty('--c', t.color); el.querySelector('.name span').textContent = t.team;
+    countUp(el.querySelector('.pts span'), t.score); el.querySelector('.block').textContent = [2, 1, 3][i];
+  });
+  const max = Math.max(1, ...T.map(t => t.score));
+  $('#rows').innerHTML = T.slice(3).map(t => {
+    const pr = prevRank[t.team], mv = pr ? pr - t.r : 0;
+    return `<div class="row ${prevScore[t.team] !== undefined && prevScore[t.team] !== t.score ? 'flash' : ''}" style="--c:${esc(t.color)}"><div class="rk">${t.r}</div><div><div class="nm"><i></i>${esc(t.team)} ${mv ? `<span class="mv ${mv > 0 ? 'up' : 'dn'}">${mv > 0 ? '▲' + mv : '▼' + (-mv)}</span>` : ''}</div><div class="track"><b style="width:${Math.round(t.score * 100 / max)}%"></b></div><div class="sub">${t.members} players · avg ${t.avg}${t.awards ? ' · +' + t.awards + ' awards' : ''}</div></div><div class="sc">${t.score}<small>points</small></div></div>`;
+  }).join('') || '';
+  T.forEach(t => { prevRank[t.team] = t.r; prevScore[t.team] = t.score; });
+  $('#mvp').innerHTML = b.players.slice(0, 5).map(p => `<div class="mvp"><span class="n">${p.r}</span><span class="who" dir="auto">${esc(p.n)}<small>${esc(p.team)}</small></span><span class="p">${p.p}</span></div>`).join('') || '<p class="empty">Points appear after the first reveal.</p>';
+  const B = [[badgeSVG('asker', 46), 'Sharp Asker', 'most correct questions in Counter Detective', b.badges.asker], [badgeSVG('safety', 46), 'Safety Hero', 'most correct safety / referral calls', b.badges.safety]];
+  $('#badges').innerHTML = B.map(x => `<div class="badge"><div class="ic">${x[0]}</div><div><b>${x[1]}</b><span dir="auto">${x[3] ? esc(x[3].n) + ' · ' + esc(x[3].team) : esc(x[2])}</span></div></div>`).join('');
+  $('#feed').innerHTML = (b.recent || []).map(a => `<div><span dir="auto">${esc(a.team)} · ${esc(a.reason)}</span><b>+${a.points}</b></div>`).join('') || '<p class="empty">Counter Detective team points and bonuses appear here.</p>';
+}
+async function start(id) {
+  shell(id); let shown = false;
+  const tick = async () => {
+    try {
+      const b = await api({ action: 'board', runId: id, lbv });
+      $('#status').textContent = 'Updated ' + new Date().toLocaleTimeString();
+      if (!b.same) { lbv = b.lbv; render(b); shown = true; }
+    } catch (e) {
+      if (/not found/i.test(e.message) && !shown) return askCode('Session code not found.');
+      $('#status').textContent = 'Reconnecting…';
+    }
+    setTimeout(tick, document.hidden ? 10000 : CONFIG.REFRESH_MS);
+  };
+  tick();
+}
+let run = params.get('run');
+if (!run && DEMO) { const D = readDemo(); if (D && D.runs && D.runs.length) run = D.runs[D.runs.length - 1].runId; }
+run ? start(run.toUpperCase()) : askCode();
+}
+</script>
+</body>
+</html>
